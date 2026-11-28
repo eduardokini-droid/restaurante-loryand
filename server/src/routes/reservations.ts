@@ -7,7 +7,7 @@ import { parse } from '../validate.js';
 import { notify } from '../realtime.js';
 import { checkLimit, recordFailure } from '../ratelimit.js';
 import { audit } from '../services/audit.js';
-import { setPhysicalState } from '../services/tables.js';
+import { seatGroup } from '../services/tables.js';
 import { sendMessage, type SendResult } from '../services/messaging.js';
 import { legalTexts, logConsent } from '../services/legal.js';
 
@@ -193,7 +193,7 @@ export default async function reservationRoutes(app: FastifyInstance) {
         await logConsent(tx, { establishmentId: est, kind: 'reservation', subjectId: id, purpose: 'whatsapp', granted: b.whatsappConsent, source: 'staff', actor: actorLabel(a) });
       }
       if (status === 'seated' && cur.status !== 'seated') {
-        for (const t of tableIds) await setPhysicalState(tx, t, 'occupied');
+        await seatGroup(tx, tableIds, row.party_size);
       }
       await audit(tx, est, actorLabel(a), 'reservation.update', { id, ...b });
       return { row, wasConfirmed: cur.status === 'confirmed' };

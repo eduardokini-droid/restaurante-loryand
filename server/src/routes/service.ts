@@ -11,7 +11,7 @@ import { accountSummary, mergeAccounts } from '../services/accounts.js';
 import { createOrder, fireNextCourse, orderInput, setItemsStatus } from '../services/orders.js';
 import { paymentInput, registerPayment } from '../services/payments.js';
 import { convertToFull, issueDocument } from '../services/documents.js';
-import { setPhysicalState } from '../services/tables.js';
+import { setGuests, setPhysicalState } from '../services/tables.js';
 import { endShift, startShift } from '../services/timesheet.js';
 import { autoOpenDrawer, autoPrintTicket, printFire, printOrder } from '../services/printing.js';
 
@@ -68,7 +68,7 @@ export default async function serviceRoutes(app: FastifyInstance) {
     const [{ settings }] = await sql`select settings from establishments where id = ${est}`;
     const onlyMine = a.kind === 'waiter' && !settings.sharedTables;
     const tables = await sql`
-      select t.id, t.label, t.zone, t.seats, t.physical_state, t.access_open, t.pos_x, t.pos_y, t.shape, t.join_group,
+      select t.id, t.label, t.zone, t.seats, t.guests, t.physical_state, t.access_open, t.pos_x, t.pos_y, t.shape, t.join_group,
              a.id as account_id, a.opened_at,
              (coalesce(x.total, 0) - coalesce((select sum(d.amount_cents) from account_discounts d where d.account_id = a.id), 0))::int as total_cents, coalesce(p.paid, 0)::int as paid_cents,
              coalesce(x.undelivered, 0)::int as undelivered, coalesce(x.ready, 0)::int as ready, coalesce(x.held, 0)::int as held,
@@ -295,7 +295,9 @@ export default async function serviceRoutes(app: FastifyInstance) {
       // Una cuenta vacía en la mesa de destino (sin comandas) se descarta.
       await tx`update accounts set status = 'cancelled', closed_at = now() where table_id = ${tableId} and status = 'open'`;
       await tx`update accounts set table_id = ${tableId}, bar_name = null where id = ${aid}`;
-      await setPhysicalState(tx, tableId, 'occupied');
+      // Los comensales se van con la cuenta a la nueva mesa.
+      const [from] = acc.table_id ? await tx`select guests from tables where id = ${acc.table_id}` : [];
+      await setPhysicalState(tx, tableId, 'occupied', from?.guests ?? null);
       if (acc.table_id) {
         const [src] = await tx`select physical_state from tables where id = ${acc.table_id}`;
         if (src && src.physical_state !== 'free') await setPhysicalState(tx, acc.table_id, 'dirty');
@@ -397,7 +399,7 @@ export default async function serviceRoutes(app: FastifyInstance) {
     const a = requireService(req);
     const est = establishmentOf(req);
     const { id: tid } = parse(id, req.params);
-    const { state } = parse(z.object({ state: z.enum(['free', 'occupied', 'paid_occupied', 'dirty']) }), req.body);
+    const { state, guests } = parse(z.object({ state: z.enum(['free', 'occupied', 'paid_occupied', 'dirty']), guests: z.number().int().min(1).max(200).optional() }), req.body);
     await checkTableAccess(a, est, tid);
     await sql.begin(async (tx) => {
       const [t] = await tx`select physical_state from tables where id = ${tid} and establishment_id = ${est} for update`;
@@ -408,8 +410,25 @@ export default async function serviceRoutes(app: FastifyInstance) {
             and exists (select 1 from orders o join order_items i on i.order_id = o.id where o.account_id = a.id and i.status <> 'cancelled')`;
         if (open) throw conflict('pending_account', 'La mesa tiene una cuenta pendiente de cobro');
       }
-      await setPhysicalState(tx, tid, state);
-      await audit(tx, est, actorLabel(a), 'table.state', { tableId: tid, from: t.physical_state, to: state });
+      await setPhysicalState(tx, tid, state, guests);
+      await audit(tx, est, actorLabel(a), 'table.state', { tableId: tid, from: t.physical_state, to: state, guests });
+    });
+    notify(est, ['tables']);
+    return { ok: true };
+  });
+
+  /** Cambiar los comensales de una mesa ocupada (llega alguien más, se va alguien). */
+  app.post('/api/service/tables/:id/guests', async (req) => {
+    const a = requireService(req);
+    const est = establishmentOf(req);
+    const { id: tid } = parse(id, req.params);
+    const { guests } = parse(z.object({ guests: z.number().int().min(1).max(200) }), req.body);
+    await checkTableAccess(a, est, tid);
+    await sql.begin(async (tx) => {
+      const [t] = await tx`select physical_state from tables where id = ${tid} and establishment_id = ${est} for update`;
+      if (!t) throw notFound('Mesa');
+      if (t.physical_state === 'free' || t.physical_state === 'dirty') throw conflict('table_not_occupied', 'La mesa no está ocupada: siéntala primero');
+      await setGuests(tx, tid, guests);
     });
     notify(est, ['tables']);
     return { ok: true };

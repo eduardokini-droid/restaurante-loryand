@@ -5,7 +5,7 @@ import { useLive } from '../lib/realtime';
 import { ErrorText, useAction } from './ui';
 
 export interface FloorTable {
-  id: string; label: string; zone: string; seats: number; physical_state: string; access_open: boolean;
+  id: string; label: string; zone: string; seats: number; guests?: number | null; physical_state: string; access_open: boolean;
   account_id: string | null; opened_at: string | null; total_cents: number; paid_cents: number;
   undelivered: number; ready: number; held: number; requests: string[];
 }
@@ -35,7 +35,7 @@ export function FloorGrid({ tables, onPick }: { tables: FloorTable[]; onPick: (t
               const pending = t.total_cents - t.paid_cents;
               return (
                 <button key={t.id} className={`table-tile ${t.physical_state} ${t.requests.length || t.ready ? 'alert' : ''}`} onClick={() => onPick(t)}>
-                  <span className="spread"><span className="label">{t.label}</span><span className="small muted">{t.seats} pl.</span></span>
+                  <span className="spread"><span className="label">{t.label}</span><span className="small muted">{t.guests ? <strong style={{ color: 'var(--green-dark)' }}>{t.guests}/{t.seats} pers.</strong> : `${t.seats} pl.`}</span></span>
                   <span className="small">{PHYSICAL_LABEL[t.physical_state]}</span>
                   {t.account_id && pending > 0 && <span className="small"><strong>{money(pending)}</strong>{t.opened_at && <span className="muted"> · {minutesSince(t.opened_at)} min</span>}</span>}
                   <span className="row" style={{ gap: '.25rem' }}>
@@ -57,7 +57,14 @@ export function FloorGrid({ tables, onPick }: { tables: FloorTable[]; onPick: (t
 export function TableControls({ table, onChanged }: { table: FloorTable; onChanged: () => void }) {
   const [code, setCode] = useState<{ access_code: string; access_open: boolean } | null>(null);
   const { busy, error, run } = useAction();
-  const state = (s: string) => run(async () => { await api(`/api/service/tables/${table.id}/state`, { body: { state: s } }); onChanged(); });
+  const state = (s: string, guests?: number) => run(async () => { await api(`/api/service/tables/${table.id}/state`, { body: { state: s, guests } }); onChanged(); });
+  const [asking, setAsking] = useState<'seat' | 'change' | null>(null);
+  const setGuests = (n: number) => run(async () => {
+    if (asking === 'seat') await api(`/api/service/tables/${table.id}/state`, { body: { state: 'occupied', guests: n } });
+    else await api(`/api/service/tables/${table.id}/guests`, { body: { guests: n } });
+    setAsking(null); onChanged();
+  });
+  const occupied = table.physical_state === 'occupied' || table.physical_state === 'paid_occupied';
   const access = (action: string) => run(async () => setCode(await api(`/api/service/tables/${table.id}/access`, { body: { action } })));
   const attend = () => run(async () => {
     const reqs = await api<{ id: string; table_id: string }[]>('/api/service/requests');
@@ -66,9 +73,23 @@ export function TableControls({ table, onChanged }: { table: FloorTable; onChang
   });
   return (
     <div className="card stack">
-      <div className="spread"><strong>Estado de la mesa</strong><span className="badge">{PHYSICAL_LABEL[table.physical_state]}</span></div>
+      <div className="spread"><strong>Estado de la mesa</strong><span className="badge">{PHYSICAL_LABEL[table.physical_state]}{occupied && table.guests ? ` · ${table.guests} comensales` : ''}</span></div>
+      {asking && (
+        <div className="card" style={{ background: 'var(--paper)' }}>
+          <div className="small"><strong>¿Cuántos comensales?</strong> La mesa {table.label} tiene {table.seats} plazas.</div>
+          <div className="row mt" style={{ gap: '.3rem' }}>
+            {Array.from({ length: Math.max(table.seats + 2, 6) }, (_, i) => i + 1).map((n) => (
+              <button key={n} className={`btn small ${n === table.guests ? 'primary' : ''}`} style={{ minWidth: 44 }} disabled={busy} onClick={() => setGuests(n)}>{n}</button>
+            ))}
+            <button className="btn small ghost" onClick={() => { const v = Number(prompt('Número de comensales')); if (v > 0) setGuests(Math.min(200, Math.round(v))); }}>Otro…</button>
+            {asking === 'seat' && <button className="btn small ghost" disabled={busy} onClick={() => { setAsking(null); state('occupied'); }}>Sentar sin indicar</button>}
+            <button className="btn small ghost" onClick={() => setAsking(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
       <div className="row">
-        {table.physical_state === 'free' && <button className="btn small" disabled={busy} onClick={() => state('occupied')}>Sentar grupo</button>}
+        {table.physical_state === 'free' && <button className="btn small" disabled={busy} onClick={() => setAsking('seat')}>Sentar grupo</button>}
+        {occupied && <button className="btn small" disabled={busy} onClick={() => setAsking('change')}>{table.guests ? 'Cambiar comensales' : 'Indicar comensales'}</button>}
         {(table.physical_state === 'paid_occupied' || table.physical_state === 'occupied') && <button className="btn small" disabled={busy} onClick={() => state('dirty')}>Se han levantado</button>}
         {table.physical_state === 'dirty' && <button className="btn small primary" disabled={busy} onClick={() => state('free')}>Limpia · lista para sentar</button>}
         {table.requests.length > 0 && <button className="btn small terra" disabled={busy} onClick={attend}>Aviso atendido</button>}

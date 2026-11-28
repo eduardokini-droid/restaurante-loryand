@@ -36,6 +36,7 @@ El manual pedía al personal que vigilara a mano varias cosas. Ahora las garanti
 - **Arqueo y cierre de caja**: apertura con fondo, entradas y salidas de efectivo con motivo, apertura del cajón portamonedas desde la impresora (automática al cobrar en efectivo y manual registrada), recuento ciego por billetes y monedas, descuadre y **cierre Z** correlativo con IVA, tickets, descuentos, anulaciones y cobros por empleado. Los cobros hechos con la caja cerrada pasan a la siguiente caja. El cierre lo hace quien tiene «Ventas y caja».
 - **Informes de ventas**: por producto (unidades, importe, base sin IVA y % de ventas), por categoría, por día, por hora (gráfica), por camarero (comandado y cobrado) y por forma de pago, con periodos rápidos y **exportación a Excel** (CSV con punto y coma y decimales con coma). Cuenta lo cobrado en el periodo para que cuadre con la caja.
 - **Gestor general**: alta y desactivación de establecimientos, con un resumen de cuotas mensuales, pendiente de cobro e incidencias abiertas.
+- **Sala como plano del local**: en Sala, TPV y PDA las mesas se ven en su sitio real (colocadas en «Plano del local»), por zonas, con su forma y sus sillas; las sillas ocupadas se colorean según los comensales (o vista solo con números), con el total de comensales y mesas ocupadas. Al sentar un grupo se indican los comensales (de reservas y lista de espera se toman solos, repartidos entre mesas unidas) y se pueden cambiar; viajan con la cuenta al cambiar de mesa.
 - **Pantallas de cocina y barra por columnas**: en espera (pases retenidos), nuevos, preparando, listos y entregados (últimos 30 minutos). El tiempo de cada plato cuenta desde que llega a cocina (al pedirlo o al marchar su pase) y la tarjeta se pone verde, naranja o roja según los minutos que fija cada local. Se pasa toda la comanda de columna o plato a plato con un toque, con deshacer; aviso sonoro de pedidos nuevos y pantalla completa. Cada pantalla solo puede cambiar los platos de su zona.
 - **Ticket con logotipo y QR de factura**: el ticket impreso lleva el logotipo del local (convertido a blanco y negro para la impresora) y un QR con un enlace secreto propio. El cliente lo escanea, escribe sus datos fiscales (se comprueba la letra o el dígito del NIF, NIE o CIF; también admite clientes extranjeros) y obtiene su **factura completa**, que sustituye al ticket: una sola vez y dentro del mismo trimestre. Puede imprimirla, guardarla en PDF o recibirla por correo. Ambas cosas se pueden desactivar en «Datos del negocio».
 - **Venta rápida en mostrador (TPV)**: pedido y cobro en un solo paso, sin mesa: productos con foto, «Más vendidos», efectivo con cálculo del cambio y billetes rápidos, tarjeta o Bizum, ticket automático y apertura del cajón. Lo de barra queda servido y lo de cocina llega a cocina; sin pases retenidos. Una doble pulsación nunca cobra dos veces.
@@ -110,7 +111,7 @@ Direcciones: `/gestion` (panel), `/personal` (PDA), `/carta/<código-de-mesa>` (
 ## Pruebas
 
 ```bash
-npm test                    # 134 pruebas de integración contra PostgreSQL (base loryand_test)
+npm test                    # 138 pruebas de integración contra PostgreSQL (base loryand_test)
 node e2e/servicio-completo.cjs /tmp/capturas   # servicio completo en navegador real
 node e2e/fase2.cjs /tmp/capturas               # lista de espera, reservas, menú y factura completa
 node e2e/fase3.cjs /tmp/capturas               # plano, almacén, cupones, idiomas, copias y tarjeta
@@ -126,6 +127,7 @@ node e2e/venta-rapida.cjs /tmp/capturas        # logotipo, foto de producto y ve
 node e2e/factura-qr.cjs /tmp/capturas          # logotipo y QR en el ticket; el cliente pide su factura desde el móvil
 node e2e/categorias.cjs /tmp/capturas          # crear, ordenar y renombrar categorías y subcategorías
 node e2e/importar-carta.cjs /tmp/capturas carta.json carpeta-fotos   # importar una carta preparada con sus fotos
+node e2e/plano-sala.cjs /tmp/capturas          # sala como plano con sillas y comensales, en TPV y PDA
 node e2e/cocina.cjs /tmp/capturas              # pantalla de cocina por columnas, colores por tiempo y pase marchado
 node e2e/informes.cjs /tmp/capturas            # informes de ventas y exportación a Excel (ejecutar al final)
 node e2e/seguridad.cjs /tmp/capturas           # doble verificación y enlace de recuperación (servidor con REQUIRE_GESTOR_2FA=true)

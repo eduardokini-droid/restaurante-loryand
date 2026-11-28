@@ -199,3 +199,11 @@ table.list th { font-size: .78rem; text-transform: uppercase; letter-spacing: .0
 .kds-legend.ok { color: var(--ok); border-color: var(--ok); }
 .kds-legend.warn { color: #8a5a0a; border-color: var(--warn); }
 .kds-legend.late { color: var(--danger); border-color: var(--danger); }
+
+/* Sala vista como plano del local. */
+.floor-plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 14px; }
+.floor-plan { position: relative; min-width: 640px; aspect-ratio: 16 / 10; max-height: 72vh; background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px; }
+.floor-plan-table { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; padding: 0; cursor: pointer; min-width: 66px; }
+.floor-plan-table:focus-visible { outline: 3px solid var(--terra); outline-offset: 2px; border-radius: 12px; }
+.floor-plan-table:active { transform: translate(-50%, -50%) scale(.97); }

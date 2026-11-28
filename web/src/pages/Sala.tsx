@@ -5,10 +5,12 @@ import { useFloor, FloorGrid, TableControls, type FloorTable } from '../componen
 import { AccountView } from '../components/AccountView';
 import { Modal } from '../components/ui';
 import { OnlineConflicts } from '../components/OnlinePayment';
+import { FloorPlan, useFloorView, type PlanTable } from '../components/FloorPlan';
 
 /** Panel de control: lo que requiere atención ahora mismo. */
 export default function Sala() {
   const { floor, reload, connected } = useFloor();
+  const floorView = useFloorView();
   const [open, setOpen] = useState<FloorTable | null>(null);
   const [requests, setRequests] = useState<any[]>([]);
   useEffect(() => { api('/api/service/requests').then(setRequests).catch(() => {}); }, [floor]);
@@ -28,7 +30,8 @@ export default function Sala() {
           {requests.map((r) => <div key={r.id} className="small">Mesa {r.table_label} · {({ pay: 'quiere pagar', waiter: 'llama al camarero', other: 'otra atención' } as any)[r.kind]} · {minutesSince(r.created_at)} min</div>)}
         </div>
       </div>
-      <FloorGrid tables={floor.tables} onPick={setOpen} />
+      <div className="spread"><h3 style={{ margin: 0 }}>Mesas</h3>{floorView.switcher}</div>
+      {floorView.view === 'plano' ? <FloorPlan tables={floor.tables as PlanTable[]} onPick={setOpen} mode={floorView.mode} /> : <FloorGrid tables={floor.tables} onPick={setOpen} />}
       {current && (
         <Modal title={`Mesa ${current.label}`} onClose={() => setOpen(null)}>
           {current.account_id ? <AccountView accountId={current.account_id} onClosed={reload} onMoved={() => { reload(); setOpen(null); }} /> : <p className="muted">Sin cuenta abierta. Usa el TPV o la PDA para tomar la comanda.</p>}

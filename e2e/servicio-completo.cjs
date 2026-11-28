@@ -15,6 +15,9 @@ async function allReady(p) {
 }
 (async () => {
   const browser = await chromium.launch();
+  // Estas pruebas usan la vista de lista de la sala (la de plano tiene su propia prueba).
+  const newCtx = browser.newContext.bind(browser);
+  browser.newContext = async (o) => { const c = await newCtx(o); await c.addInitScript(() => { try { localStorage.setItem('loryand.sala.vista', 'lista'); } catch { /* */ } }); return c; };
   const errors = [];
   const watch = (p, n) => { p.on('pageerror', e => errors.push(`${n}: ${e.message}`)); p.on('console', m => m.type() === 'error' && !/status of 401/.test(m.text()) && errors.push(`${n} console: ${m.text()}`)); };
   // 1. Administrador

@@ -5,6 +5,9 @@ const OUT = process.argv[2];
 const fmt = (c) => `${(c / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true })} €`;
 (async () => {
   const browser = await chromium.launch();
+  // Estas pruebas usan la vista de lista de la sala (la de plano tiene su propia prueba).
+  const newCtx = browser.newContext.bind(browser);
+  browser.newContext = async (o) => { const c = await newCtx(o); await c.addInitScript(() => { try { localStorage.setItem('loryand.sala.vista', 'lista'); } catch { /* */ } }); return c; };
   const errors = [];
   try {
     const admin = await (await browser.newContext({ locale: 'es-ES', viewport: { width: 1280, height: 950 }, deviceScaleFactor: 2 })).newPage();

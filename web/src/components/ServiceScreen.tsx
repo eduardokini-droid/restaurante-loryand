@@ -8,6 +8,7 @@ import { Empty } from './ui';
 import { WaiterAccess } from './WaiterAccess';
 import { CashPanel } from './CashPanel';
 import { Modal } from './ui';
+import { FloorPlan, useFloorView, type PlanTable } from './FloorPlan';
 
 type View =
   | { kind: 'floor' }
@@ -18,6 +19,7 @@ type View =
 /** Pantalla de servicio común al TPV y a la PDA: plano → mesa o cliente de barra → comanda / cuenta. */
 export function ServiceScreen({ mode }: { mode: 'tpv' | 'pda' }) {
   const { floor, reload } = useFloor();
+  const floorView = useFloorView();
   const [view, setView] = useState<View>({ kind: 'floor' });
   const [newBar, setNewBar] = useState(false);
   const [access, setAccess] = useState(false);
@@ -107,7 +109,8 @@ export function ServiceScreen({ mode }: { mode: 'tpv' | 'pda' }) {
           </div>
         </div>
       )}
-      <FloorGrid tables={floor.tables} onPick={openTable} />
+      <div className="spread"><h3 style={{ margin: 0 }}>Mesas</h3>{floorView.switcher}</div>
+      {floorView.view === 'plano' ? <FloorPlan tables={floor.tables as PlanTable[]} onPick={openTable} mode={floorView.mode} /> : <FloorGrid tables={floor.tables} onPick={openTable} />}
       {access && <WaiterAccess onClose={() => setAccess(false)} />}
       {cash && <Modal title="Caja" onClose={() => setCash(false)}><CashPanel compact /></Modal>}
       {newBar && <NewBarDialog mode={mode} existing={floor.bar.map((b) => b.bar_name.toLowerCase())} onClose={() => setNewBar(false)}

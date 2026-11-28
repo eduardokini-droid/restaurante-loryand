@@ -6,7 +6,7 @@ import { conflict, forbidden, notFound } from '../errors.js';
 import { parse } from '../validate.js';
 import { notify } from '../realtime.js';
 import { audit } from '../services/audit.js';
-import { setPhysicalState } from '../services/tables.js';
+import { seatGroup, setPhysicalState } from '../services/tables.js';
 import { averageStay, loadUnits, propose, type WaitGroup } from '../services/waitlist.js';
 import { sendMessage } from '../services/messaging.js';
 import { logConsent } from '../services/legal.js';
@@ -99,10 +99,10 @@ export default async function waitlistRoutes(app: FastifyInstance) {
     const est = establishmentOf(req);
     const { id: gid } = parse(id, req.params);
     await sql.begin(async (tx) => {
-      const [g] = await tx`select status, table_ids from waitlist where id = ${gid} and establishment_id = ${est} for update`;
+      const [g] = await tx`select status, table_ids, party_size from waitlist where id = ${gid} and establishment_id = ${est} for update`;
       if (!g) throw notFound('Grupo');
       if (g.status !== 'notified') throw conflict('not_notified', 'Asigna primero una mesa al grupo');
-      for (const t of g.table_ids) await setPhysicalState(tx, t, 'occupied');
+      await seatGroup(tx, g.table_ids, g.party_size);
       await tx`update waitlist set status = 'seated', seated_at = now(), closed_at = now() where id = ${gid}`;
       await audit(tx, est, actorLabel(a), 'waitlist.seat', { id: gid });
     });

@@ -11,6 +11,9 @@ const OUT = process.argv[2];
   const printer = net.createServer((s) => { const parts = []; s.on('data', (d) => parts.push(d)); s.on('end', () => received.push(Buffer.concat(parts).toString('latin1'))); });
   await new Promise((r) => printer.listen(9910, '127.0.0.1', r));
   const browser = await chromium.launch();
+  // Estas pruebas usan la vista de lista de la sala (la de plano tiene su propia prueba).
+  const newCtx = browser.newContext.bind(browser);
+  browser.newContext = async (o) => { const c = await newCtx(o); await c.addInitScript(() => { try { localStorage.setItem('loryand.sala.vista', 'lista'); } catch { /* */ } }); return c; };
   const errors = [];
   let agent;
   try {
