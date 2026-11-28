@@ -61,11 +61,12 @@ const psql = (q) => execFileSync('psql', [DB, '-qtAc', q]).toString().trim();
   await b.click('button:has-text("Entrar")');
   await b.waitForSelector('text=Pantalla de barra');
   await col('Preparando').locator(`.kds-card:has-text("${P2}") button:has-text("Listo")`).click();
-  const kb = b.locator('section[aria-label="Listos de cocina"]');
-  await kb.locator(`.kds-card:has-text("${P2}"):has-text("Patatas bravas")`).waitFor({ timeout: 15000 });
+  const kb = b.locator('section[aria-label="Listos"]');
+  await kb.locator(`.kds-card.from-kitchen:has-text("${P2}"):has-text("Patatas bravas")`).waitFor({ timeout: 15000 });
+  if (await b.locator('section[aria-label="Listos de cocina"]').count()) throw new Error('No debe haber columna aparte');
   await b.screenshot({ path: `${OUT}/cocina-3-barra.png` });
-  await kb.locator(`.kds-card:has-text("${P2}") button:has-text("Entregado")`).click();
-  await kb.locator(`.kds-card:has-text("${P2}")`).waitFor({ state: 'detached', timeout: 15000 });
+  await kb.locator(`.kds-card.from-kitchen:has-text("${P2}") button:has-text("Entregado")`).click();
+  await kb.locator(`.kds-card.from-kitchen:has-text("${P2}")`).waitFor({ state: 'detached', timeout: 15000 });
   // El camarero marcha el segundo pase: el entrecot pasa a Nuevos.
   await w.evaluate((id) => fetch(`/api/service/accounts/${id}/fire`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), o1.accountId);
   await card('Nuevos', ':has-text("Entrecot")').waitFor({ timeout: 15000 });

@@ -82,6 +82,28 @@ export default function Kds({ destination }: { destination: 'kitchen' | 'bar' })
   const active = new Set(cards.filter((c) => c.col === 'new' || c.col === 'preparing').map((c) => c.orderId)).size;
   const toggleSound = (on: boolean) => { setSound(on); try { localStorage.setItem('loryand.kds.sound', on ? '1' : '0'); } catch { /* */ } if (on) beep(); };
 
+  /** Plato terminado en cocina dentro de «Listos» de la barra, en otro color. */
+  const kitchenCard = (c: (typeof kitchenCards)[number]) => {
+              const m = minutes(c.since);
+              const lv = level(m * 2); // un plato terminado se enfría: el aviso salta antes
+              return (
+                <article key={`k-${c.orderId}`} className={`kds-card from-kitchen ${lv}`}>
+                  <div className="spread"><strong className="kds-place">{c.place}</strong><span className={`kds-time ${lv}`}>{m} min</span></div>
+                  <div className="small muted"><span className="badge terra">Cocina</span> Pedido {c.number} · {c.who}</div>
+                  <ul className="kds-items">
+                    {c.items.map((i) => (
+                      <li key={i.id}>
+                        <button className="kds-item" disabled={busy} title="Pulsa para marcar solo este plato como entregado" onClick={() => set([i.id], 'delivered')}>
+                          <span className="kds-qty">{i.qty}</span><span>{i.name}{i.option && <em> · {i.option}</em>}{i.status === 'received' && <em> · recogido</em>}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="btn small primary" disabled={busy} onClick={() => set(c.items.map((i) => i.id), 'delivered')}>Entregado</button>
+                </article>
+              );
+  };
+
   return (
     <div className="stack kds-board-page">
       <div className="spread">
@@ -105,39 +127,17 @@ export default function Kds({ destination }: { destination: 'kitchen' | 'bar' })
         </div>
       )}
       <ErrorText error={error} />
-      <div className="kds-board" style={{ gridTemplateColumns: `repeat(${COLUMNS.length + (showKitchen ? 1 : 0)}, minmax(220px, 1fr))` }}>
-        {showKitchen && (
-          <section className="kds-col kds-col-kitchen" aria-label="Listos de cocina">
-            <header className="spread"><h2>Listos de cocina</h2><span className={`kds-count ${kitchenCards.length ? 'hot' : ''}`}>{kitchenCards.length}</span></header>
-            {kitchenCards.length === 0 && <div className="kds-empty">Nada esperando en el pase</div>}
-            {kitchenCards.map((c) => {
-              const m = minutes(c.since);
-              const lv = level(m * 2); // un plato terminado se enfría: el aviso salta antes
-              return (
-                <article key={c.orderId} className={`kds-card ${lv}`}>
-                  <div className="spread"><strong className="kds-place">{c.place}</strong><span className={`kds-time ${lv}`}>{m} min</span></div>
-                  <div className="small muted">Pedido {c.number} · {c.who} · de cocina</div>
-                  <ul className="kds-items">
-                    {c.items.map((i) => (
-                      <li key={i.id}>
-                        <button className="kds-item" disabled={busy} title="Pulsa para marcar solo este plato como entregado" onClick={() => set([i.id], 'delivered')}>
-                          <span className="kds-qty">{i.qty}</span><span>{i.name}{i.option && <em> · {i.option}</em>}{i.status === 'received' && <em> · recogido</em>}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <button className="btn small primary" disabled={busy} onClick={() => set(c.items.map((i) => i.id), 'delivered')}>Entregado</button>
-                </article>
-              );
-            })}
-          </section>
-        )}
+      <div className="kds-board">
         {COLUMNS.map((col) => {
           const list = cards.filter((c) => c.col === col.key);
+          // En la barra, «Listos» incluye arriba los platos que ha terminado la cocina (en otro color).
+          const fromKitchen = col.key === 'ready' && showKitchen ? kitchenCards : [];
+          const n = list.length + fromKitchen.length;
           return (
             <section key={col.key} className={`kds-col kds-col-${col.key}`} aria-label={col.title}>
-              <header className="spread"><h2>{col.title}</h2><span className={`kds-count ${col.key === 'new' && list.length ? 'hot' : ''}`}>{list.length}</span></header>
-              {list.length === 0 && <div className="kds-empty">{col.empty}</div>}
+              <header className="spread"><h2>{col.title}</h2><span className={`kds-count ${(col.key === 'new' || fromKitchen.length) && n ? 'hot' : ''}`}>{n}</span></header>
+              {n === 0 && <div className="kds-empty">{col.empty}</div>}
+              {fromKitchen.map(kitchenCard)}
               {list.map((c) => {
                 const m = minutes(c.since);
                 const lv = col.key === 'held' || col.key === 'done' ? '' : level(m);
