@@ -46,6 +46,7 @@ export default function Negocio() {
       <div className="card">
         <h3>Servicio</h3>
         <label className="check"><input type="checkbox" checked={!!f.settings.blockPaymentUntilDelivered} onChange={(e) => setting('blockPaymentUntilDelivered', e.target.checked)} /> No permitir cobrar con productos sin entregar</label>
+        <label className="check"><input type="checkbox" checked={f.settings.barSeesKitchenReady !== false} onChange={(e) => setting('barSeesKitchenReady', e.target.checked)} /> Mostrar en la pantalla de barra los platos que la cocina ha terminado</label>
         <label className="check"><input type="checkbox" checked={f.settings.ticketLogo !== false} onChange={(e) => setting('ticketLogo', e.target.checked)} /> Imprimir el logotipo en los tickets</label>
         <label className="check"><input type="checkbox" checked={f.settings.ticketInvoiceQr !== false} onChange={(e) => setting('ticketInvoiceQr', e.target.checked)} /> Imprimir en el ticket un QR para que el cliente pida su factura completa</label>
         <div className="grid cols-2 mt">

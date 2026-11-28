@@ -8,7 +8,7 @@ interface Item {
   id: string; order_id: string; number: number; note: string; source: string; order_created_at: string; place: string; waiter_name: string | null;
   name: string; option: string | null; qty: number; status: string; course: number; sent_at: string | null; status_at: string;
 }
-interface Board { warnMin: number; lateMin: number; now: string; items: Item[] }
+interface Board { warnMin: number; lateMin: number; now: string; items: Item[]; kitchenReady?: Item[] }
 
 type Col = 'held' | 'new' | 'preparing' | 'ready' | 'done';
 const COLUMNS: { key: Col; title: string; empty: string }[] = [
@@ -36,7 +36,8 @@ export default function Kds({ destination }: { destination: 'kitchen' | 'bar' })
   const load = useCallback(() => {
     api<Board>(`/api/kds/${destination}/board`).then((b) => {
       setSkew(new Date(b.now).getTime() - Date.now());
-      const fresh = b.items.filter((i) => i.status === 'new').map((i) => i.order_id);
+      // Aviso sonoro: pedidos nuevos y, en la barra, platos que la cocina acaba de terminar.
+      const fresh = [...b.items.filter((i) => i.status === 'new').map((i) => i.order_id), ...(b.kitchenReady ?? []).map((i) => `k:${i.id}`)];
       if (seen.current && sound && fresh.some((o) => !seen.current!.has(o))) beep();
       seen.current = new Set(fresh);
       setBoard(b);
@@ -65,6 +66,19 @@ export default function Kds({ destination }: { destination: 'kitchen' | 'bar' })
     }
     return [...map.values()];
   }, [board]);
+  // Platos de cocina ya terminados, agrupados por pedido (solo en la pantalla de barra).
+  const kitchenCards = useMemo(() => {
+    const map = new Map<string, { orderId: string; number: number; place: string; who: string; since: string; items: Item[] }>();
+    for (const i of board?.kitchenReady ?? []) {
+      const c = map.get(i.order_id) ?? { orderId: i.order_id, number: i.number, place: i.place, since: i.status_at,
+        who: i.waiter_name ?? (i.source === 'client' ? 'Carta del cliente' : 'TPV'), items: [] };
+      if (i.status_at < c.since) c.since = i.status_at;
+      c.items.push(i);
+      map.set(i.order_id, c);
+    }
+    return [...map.values()];
+  }, [board]);
+  const showKitchen = destination === 'bar' && board?.kitchenReady !== undefined;
   const active = new Set(cards.filter((c) => c.col === 'new' || c.col === 'preparing').map((c) => c.orderId)).size;
   const toggleSound = (on: boolean) => { setSound(on); try { localStorage.setItem('loryand.kds.sound', on ? '1' : '0'); } catch { /* */ } if (on) beep(); };
 
@@ -91,7 +105,33 @@ export default function Kds({ destination }: { destination: 'kitchen' | 'bar' })
         </div>
       )}
       <ErrorText error={error} />
-      <div className="kds-board">
+      <div className="kds-board" style={{ gridTemplateColumns: `repeat(${COLUMNS.length + (showKitchen ? 1 : 0)}, minmax(220px, 1fr))` }}>
+        {showKitchen && (
+          <section className="kds-col kds-col-kitchen" aria-label="Listos de cocina">
+            <header className="spread"><h2>Listos de cocina</h2><span className={`kds-count ${kitchenCards.length ? 'hot' : ''}`}>{kitchenCards.length}</span></header>
+            {kitchenCards.length === 0 && <div className="kds-empty">Nada esperando en el pase</div>}
+            {kitchenCards.map((c) => {
+              const m = minutes(c.since);
+              const lv = level(m * 2); // un plato terminado se enfría: el aviso salta antes
+              return (
+                <article key={c.orderId} className={`kds-card ${lv}`}>
+                  <div className="spread"><strong className="kds-place">{c.place}</strong><span className={`kds-time ${lv}`}>{m} min</span></div>
+                  <div className="small muted">Pedido {c.number} · {c.who} · de cocina</div>
+                  <ul className="kds-items">
+                    {c.items.map((i) => (
+                      <li key={i.id}>
+                        <button className="kds-item" disabled={busy} title="Pulsa para marcar solo este plato como entregado" onClick={() => set([i.id], 'delivered')}>
+                          <span className="kds-qty">{i.qty}</span><span>{i.name}{i.option && <em> · {i.option}</em>}{i.status === 'received' && <em> · recogido</em>}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="btn small primary" disabled={busy} onClick={() => set(c.items.map((i) => i.id), 'delivered')}>Entregado</button>
+                </article>
+              );
+            })}
+          </section>
+        )}
         {COLUMNS.map((col) => {
           const list = cards.filter((c) => c.col === col.key);
           return (

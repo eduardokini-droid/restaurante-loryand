@@ -52,6 +52,20 @@ const psql = (q) => execFileSync('psql', [DB, '-qtAc', q]).toString().trim();
   await k.screenshot({ path: `${OUT}/cocina-1-tablero.png` });
   await card('Listos').locator('button:has-text("Entregado")').click();
   await card('Entregados').waitFor();
+  // La barra ve en «Listos de cocina» lo que la cocina ha terminado y lo entrega.
+  const b = await (await browser.newContext({ locale: 'es-ES', viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 })).newPage();
+  b.on('pageerror', (e) => errors.push(e.message));
+  await b.goto('http://localhost:3000/gestion');
+  await b.fill('input[autocomplete=username]', 'barra');
+  await b.fill('input[type=password]', 'barra1234');
+  await b.click('button:has-text("Entrar")');
+  await b.waitForSelector('text=Pantalla de barra');
+  await col('Preparando').locator(`.kds-card:has-text("${P2}") button:has-text("Listo")`).click();
+  const kb = b.locator('section[aria-label="Listos de cocina"]');
+  await kb.locator(`.kds-card:has-text("${P2}"):has-text("Patatas bravas")`).waitFor({ timeout: 15000 });
+  await b.screenshot({ path: `${OUT}/cocina-3-barra.png` });
+  await kb.locator(`.kds-card:has-text("${P2}") button:has-text("Entregado")`).click();
+  await kb.locator(`.kds-card:has-text("${P2}")`).waitFor({ state: 'detached', timeout: 15000 });
   // El camarero marcha el segundo pase: el entrecot pasa a Nuevos.
   await w.evaluate((id) => fetch(`/api/service/accounts/${id}/fire`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), o1.accountId);
   await card('Nuevos', ':has-text("Entrecot")').waitFor({ timeout: 15000 });

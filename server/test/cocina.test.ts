@@ -79,6 +79,20 @@ describe('pantalla de cocina por columnas', () => {
     await call(waiter, 'POST', '/api/service/orders', { clientRequestId: `k-${Date.now()}-${++seq}`, target: { tableId: table }, items: [{ productId: beer.id, qty: 1 }] });
     const [cana] = await sql`select id from order_items where name = 'Caña'`;
     expect((await call(cocina, 'PATCH', '/api/service/items', { itemIds: [cana.id], status: 'delivered' })).statusCode).toBe(403);
+    // La barra ve los platos que la cocina ha terminado y puede entregarlos, pero no prepararlos.
+    await sql`insert into users (establishment_id, username, name, password_hash, role, permissions) values (${est}, 'barra', 'Barra', ${await hashPassword('barra1234')}, 'staff', '{bar}')`;
+    const barra = cookieOf(await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'barra', password: 'barra1234' } }));
+    const entreId = (await board()).items.find((i: { name: string }) => i.name === 'Entrecot').id;
+    expect((await call(barra, 'PATCH', '/api/service/items', { itemIds: [entreId], status: 'preparing' })).statusCode).toBe(403);
+    expect((await call(barra, 'GET', '/api/kds/bar/board')).json().kitchenReady).toEqual([]);
+    await call(cocina, 'PATCH', '/api/service/items', { itemIds: [entreId], status: 'ready' });
+    const bb = (await call(barra, 'GET', '/api/kds/bar/board')).json();
+    expect(bb.kitchenReady.map((i: { name: string; place: string }) => [i.name, i.place])).toEqual([['Entrecot', 'Mesa 4']]);
+    expect((await call(barra, 'PATCH', '/api/service/items', { itemIds: [entreId], status: 'delivered' })).statusCode).toBe(200);
+    expect((await call(barra, 'GET', '/api/kds/bar/board')).json().kitchenReady).toEqual([]);
+    // Se puede desactivar por local.
+    await call(admin, 'PUT', '/api/admin/establishment', { settings: { barSeesKitchenReady: false } });
+    expect((await call(barra, 'GET', '/api/kds/bar/board')).json().kitchenReady).toEqual([]);
     // Un camarero no ve la pantalla de cocina.
     expect((await call(waiter, 'GET', '/api/kds/kitchen/board')).statusCode).toBe(403);
   });

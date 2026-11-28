@@ -207,3 +207,4 @@ table.list th { font-size: .78rem; text-transform: uppercase; letter-spacing: .0
 .floor-plan-table { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; padding: 0; cursor: pointer; min-width: 66px; }
 .floor-plan-table:focus-visible { outline: 3px solid var(--terra); outline-offset: 2px; border-radius: 12px; }
 .floor-plan-table:active { transform: translate(-50%, -50%) scale(.97); }
+.kds-col-kitchen { background: var(--terra-soft); border-color: #e7c3b1; }

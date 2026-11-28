@@ -52,11 +52,14 @@ function itemsActor(req: FastifyRequest, status: string): Actor {
 }
 
 /** Una pantalla de cocina o barra solo cambia los platos de su zona. */
-async function checkStation(a: Actor, est: string, itemIds: string[]) {
+async function checkStation(a: Actor, est: string, itemIds: string[], status: string) {
   if (a.kind === 'waiter' || can(a, 'tpv')) return;
-  const rows = await sql`select distinct i.destination from order_items i join orders o on o.id = i.order_id where i.id in ${sql(itemIds)} and o.establishment_id = ${est}`;
+  const rows = await sql`select distinct i.destination, i.status from order_items i join orders o on o.id = i.order_id where i.id in ${sql(itemIds)} and o.establishment_id = ${est}`;
   for (const r of rows) {
-    if (!((r.destination === 'kitchen' && can(a, 'kitchen')) || (r.destination === 'bar' && can(a, 'bar')))) throw forbidden('Ese plato es de otra zona');
+    if ((r.destination === 'kitchen' && can(a, 'kitchen')) || (r.destination === 'bar' && can(a, 'bar'))) continue;
+    // La barra puede entregar (o recoger) los platos que la cocina ya ha terminado, pero no prepararlos.
+    if (r.destination === 'kitchen' && can(a, 'bar') && ['ready', 'received'].includes(r.status) && ['received', 'delivered'].includes(status)) continue;
+    throw forbidden('Ese plato es de otra zona');
   }
 }
 
@@ -386,7 +389,7 @@ export default async function serviceRoutes(app: FastifyInstance) {
     }), req.body);
     const a = itemsActor(req, b.status);
     const est = establishmentOf(req);
-    await checkStation(a, est, b.itemIds);
+    await checkStation(a, est, b.itemIds, b.status);
     const touched = await setItemsStatus(est, b.itemIds, b.status);
     if (b.status === 'cancelled') await sql.begin((tx) => audit(tx, est, actorLabel(a), 'items.cancel', { itemIds: b.itemIds }));
     notify(est, ['orders', 'tables']);
@@ -513,9 +516,22 @@ export default async function serviceRoutes(app: FastifyInstance) {
              or (i.status in ('received', 'delivered') and i.status_at > now() - interval '30 minutes'))
         and a.status <> 'cancelled'
       order by coalesce(i.sent_at, o.created_at), o.number, i.course, i.name`;
+    // En la barra se ven también los platos que la cocina ya ha terminado, para servirlos desde allí
+    // (se puede desactivar en «Datos del negocio»: ajuste barSeesKitchenReady).
+    const kitchenReady = destination === 'bar' && e.settings?.barSeesKitchenReady !== false ? await sql`
+      select i.id, i.order_id, o.number, o.note, o.source, o.created_at as order_created_at,
+             coalesce('Mesa ' || t.label, 'Barra · ' || a.bar_name) as place, w.name as waiter_name,
+             i.name, i.option, i.qty, i.status, i.course, i.sent_at, i.status_at
+      from order_items i
+      join orders o on o.id = i.order_id
+      join accounts a on a.id = o.account_id
+      left join tables t on t.id = a.table_id
+      left join waiters w on w.id = o.waiter_id
+      where o.establishment_id = ${est} and i.destination = 'kitchen' and i.status in ('ready', 'received') and a.status <> 'cancelled'
+      order by i.status_at, o.number, i.name` : [];
     return {
       warnMin: Number(e.settings?.kdsWarnMin ?? 10), lateMin: Number(e.settings?.kdsLateMin ?? 20),
-      now: new Date().toISOString(), items,
+      now: new Date().toISOString(), items, kitchenReady,
     };
   });
 }
