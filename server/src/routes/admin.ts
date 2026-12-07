@@ -16,7 +16,8 @@ export const ALLERGENS = [
 
 /** Las opciones se escriben una por línea; también se aceptan comas o punto y coma. */
 export function splitOptions(v: string | string[]): string[] {
-  const parts = Array.isArray(v) ? v : v.split(/[\n;,]+/);
+  // La coma separa opciones salvo entre cifras: «Cola 0,0» y «Heineken 0,0» son una sola opción.
+  const parts = Array.isArray(v) ? v : v.split(/[\n;]+|,(?!\d)/);
   return [...new Set(parts.map((s) => s.trim()).filter(Boolean))].slice(0, 30);
 }
 
