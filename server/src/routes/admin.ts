@@ -461,4 +461,23 @@ export default async function adminRoutes(app: FastifyInstance) {
     const [t] = await sql`select * from tables where id = ${tid}`;
     return t;
   });
+
+  // Borrar una mesa creada por error. Si ya tuvo cuentas, se guarda por el historial: entonces se desactiva.
+  app.delete('/api/admin/tables/:id', async (req) => {
+    requireModule(req, 'tables');
+    const est = establishmentOf(req);
+    const { id: tid } = parse(id, req.params);
+    await sql.begin(async (tx) => {
+      const [t] = await tx`select id from tables where id = ${tid} and establishment_id = ${est} for update`;
+      if (!t) throw notFound('Mesa');
+      const [used] = await tx`select 1 from accounts where table_id = ${tid} limit 1`;
+      if (used) throw conflict('table_has_history', 'Esta mesa ya tiene cuentas cobradas y se guarda para el historial. Desactívala quitando la marca de «Activa».');
+      await tx`update reservations set table_ids = array_remove(table_ids, ${tid}::uuid) where establishment_id = ${est} and ${tid}::uuid = any(table_ids)`;
+      await tx`update waitlist set table_ids = array_remove(table_ids, ${tid}::uuid) where establishment_id = ${est} and ${tid}::uuid = any(table_ids)`;
+      await tx`delete from waiter_tables where table_id = ${tid}`;
+      await tx`delete from tables where id = ${tid}`;
+    });
+    notify(est, ['tables']);
+    return { ok: true };
+  });
 }

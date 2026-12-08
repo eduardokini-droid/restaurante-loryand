@@ -83,3 +83,21 @@ describe('comensales por mesa', () => {
     expect(await guestsOf('2')).toBe(3);
   });
 });
+
+describe('borrar mesas', () => {
+  it('se borra una mesa creada por error, pero no una con cuentas', async () => {
+    const [e] = await sql`select id from establishments`;
+    await sql`insert into waitlist (establishment_id, name, party_size, table_ids) values (${e.id}, 'Grupo', 6, ${[T['2'], T['3']]})`;
+    const del = await call(admin, 'DELETE', `/api/admin/tables/${T['3']}`);
+    expect(del.statusCode, del.body).toBe(200);
+    expect((await sql`select 1 from tables where id = ${T['3']}`).length).toBe(0);
+    const [w] = await sql`select table_ids from waitlist`;
+    expect(w.table_ids).toEqual([T['2']]);
+    await call(waiter, 'POST', '/api/service/orders', { clientRequestId: `b-${Date.now()}-${++seq}`, target: { tableId: T['1'] }, items: [{ productId: product, qty: 1 }] });
+    const used = await call(admin, 'DELETE', `/api/admin/tables/${T['1']}`);
+    expect(used.statusCode).toBe(409);
+    expect(used.json().error).toBe('table_has_history');
+    // Un camarero no puede borrar mesas.
+    expect((await call(waiter, 'DELETE', `/api/admin/tables/${T['2']}`)).statusCode).toBeGreaterThanOrEqual(401);
+  });
+});

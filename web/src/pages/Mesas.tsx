@@ -17,6 +17,7 @@ export default function Mesas() {
   const load = useCallback(() => { api('/api/admin/tables').then(setTables).catch(() => {}); }, []);
   useEffect(load, [load]);
   const add = () => run(async () => { await api('/api/admin/tables', { body: form }); setForm({ ...form, label: '' }); load(); });
+  const remove = (t: Table) => confirm(`¿Borrar la mesa ${t.label}? Su QR dejará de funcionar.`) && run(async () => { await api(`/api/admin/tables/${t.id}`, { method: 'DELETE' }); load(); });
   const patch = (t: Table, body: object) => run(async () => { await api(`/api/admin/tables/${t.id}`, { method: 'PATCH', body }); load(); });
 
   return (
@@ -34,7 +35,7 @@ export default function Mesas() {
       <p className="small muted">Unión: escribe la misma etiqueta (por ejemplo «A») en las mesas que juntáis habitualmente. La lista de espera las ofrecerá como una sola mesa con la suma de plazas; el programa no une mesas por su cuenta.</p>
       <div className="card" style={{ overflowX: 'auto' }}>
         <table className="list">
-          <thead><tr><th>Mesa</th><th>Zona</th><th>Plazas</th><th title="Mesas con la misma etiqueta se ofrecen juntas en la lista de espera y suman plazas">Unión</th><th>Enlace de la mesa (QR / NFC)</th><th>Activa</th></tr></thead>
+          <thead><tr><th>Mesa</th><th>Zona</th><th>Plazas</th><th title="Mesas con la misma etiqueta se ofrecen juntas en la lista de espera y suman plazas">Unión</th><th>Enlace de la mesa (QR / NFC)</th><th>Activa</th><th></th></tr></thead>
           <tbody>
             {tables.map((t) => (
               <tr key={t.id}>
@@ -50,6 +51,7 @@ export default function Mesas() {
                   </div>
                 </td>
                 <td><input type="checkbox" checked={t.active} onChange={(e) => patch(t, { active: e.target.checked })} /></td>
+                <td><button className="btn small ghost" disabled={busy} onClick={() => remove(t)}>Borrar</button></td>
               </tr>
             ))}
           </tbody>
