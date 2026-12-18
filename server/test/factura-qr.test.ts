@@ -53,14 +53,15 @@ describe('NIF, NIE y CIF', () => {
 });
 
 describe('ticket impreso', () => {
-  it('lleva el logotipo en blanco y negro y el QR nativo de la impresora', () => {
+  it('lleva el logotipo y el QR dibujados como imagen, sin el QR nativo', () => {
     const doc = { type: 'simplified', series: 'T', number: 7, created_at: new Date(), total_cents: 1210, payload: { issuer: { name: 'El Laurel' }, place: 'Barra', lines: [], vat: [] } };
     const logo = { width: 16, height: 2, data: Buffer.from([0xff, 0x00, 0x0f, 0xf0]) };
     const buf = documentTicket(doc, 48, { logo, invoiceUrl: 'https://x.es/factura/abc' });
     expect(buf.includes(Buffer.from([0x1d, 0x76, 0x30, 0, 2, 0, 2, 0, 0xff, 0x00, 0x0f, 0xf0]))).toBe(true);   // GS v 0
-    const url = Buffer.from('https://x.es/factura/abc');
-    expect(buf.includes(Buffer.concat([Buffer.from([0x1d, 0x28, 0x6b, url.length + 3, 0, 0x31, 0x50, 0x30]), url]))).toBe(true);
-    expect(buf.includes(Buffer.from([0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30]))).toBe(true);                 // imprimir QR
+    // QR de 25 módulos + 2 de margen por lado, a 6 puntos: 174 puntos, ancho redondeado a 176 (22 bytes).
+    expect(buf.includes(Buffer.from([0x1d, 0x76, 0x30, 0, 22, 0, 174, 0]))).toBe(true);
+    expect(buf.includes(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(false);                                       // sin QR nativo
+    expect(buf.includes(Buffer.from('https://x.es/factura/abc'))).toBe(false);                               // ni la URL como texto
     const plain = documentTicket(doc, 48);
     expect(plain.includes(Buffer.from([0x1d, 0x76, 0x30]))).toBe(false);
     expect(plain.includes(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(false);

@@ -2,6 +2,8 @@
  * Generador ESC/POS (Epson TM-T20II y compatibles: Star en modo ESC/POS, Bixolon, la mayoría de marcas blancas).
  * Texto en la página de códigos PC858 (ESC t 19): incluye ñ, tildes, ¿ ¡ y el símbolo €.
  */
+import QRCode from 'qrcode';
+
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -78,16 +80,28 @@ export class Ticket {
     this.bytes.push(...data);
     return this;
   }
-  /** Código QR nativo de la impresora (GS ( k, modelo 2), corrección de errores M. */
-  qr(text: string, size = 6) {
-    const data = Buffer.from(text, 'utf8');
-    const n = data.length + 3;
-    this.raw(GS, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0);           // modelo 2
-    this.raw(GS, 0x28, 0x6b, 3, 0, 0x31, 0x43, size);              // tamaño del módulo
-    this.raw(GS, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x31);              // corrección M
-    this.raw(GS, 0x28, 0x6b, n & 0xff, n >> 8, 0x31, 0x50, 0x30);  // datos
-    this.bytes.push(...data);
-    return this.raw(GS, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30);       // imprimir
+  /**
+   * Código QR dibujado como imagen (GS v 0), igual que el logotipo. No se usa el QR nativo (GS ( k):
+   * muchas impresoras compatibles no lo entienden y escriben los datos como texto.
+   */
+  qr(text: string, dot = 6) {
+    const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' });
+    const n = modules.size;
+    const quiet = 2;
+    const side = (n + quiet * 2) * dot;
+    const width = Math.ceil(side / 8) * 8;
+    const offset = Math.floor((width - side) / 2);
+    const data = Buffer.alloc((width / 8) * side);
+    for (let y = 0; y < side; y++) {
+      const my = Math.floor(y / dot) - quiet;
+      for (let x = 0; x < side; x++) {
+        const mx = Math.floor(x / dot) - quiet;
+        if (mx < 0 || my < 0 || mx >= n || my >= n || !modules.get(my, mx)) continue;
+        const px = x + offset;
+        data[y * (width / 8) + (px >> 3)] |= 0x80 >> (px & 7);
+      }
+    }
+    return this.raster(width, side, data);
   }
   build(): Buffer { return Buffer.from(this.bytes); }
 }
