@@ -97,7 +97,7 @@ export default function Caja() {
           <thead><tr><th>Número</th><th>Tipo</th><th>Fecha</th><th>Lugar</th><th>Camarero</th><th className="right">Total</th></tr></thead>
           <tbody>{docs.map((d) => (
             <tr key={d.id} onClick={() => setDoc(d.id)} style={{ cursor: 'pointer' }}>
-              <td>{d.series}-{String(d.number).padStart(5, '0')}</td><td>{DOC_LABEL[d.type]}{d.status === 'replaced' && <div className="badge grey">Sustituido</div>}</td><td>{dateTime(d.created_at)}</td>
+              <td>{d.series}-{String(d.number).padStart(5, '0')}</td><td>{DOC_LABEL[d.type]}{d.status === 'replaced' && <div className="badge grey">Sustituido</div>}{d.status === 'voided' && <div className="badge danger">Anulada</div>}</td><td>{dateTime(d.created_at)}</td>
               <td>{d.place}</td><td>{d.waiter ?? '—'}</td><td className="right">{money(d.total_cents)}</td>
             </tr>
           ))}</tbody>

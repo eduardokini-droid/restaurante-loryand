@@ -60,6 +60,13 @@ export function CashPanel({ compact = false }: { compact?: boolean }) {
         ))}</div>
       )}
       {s.onlineConflicts > 0 && <p className="notice small">Hay {s.onlineConflicts} cobro(s) online por revisar.</p>}
+      {(s.invitationsCents > 0 || s.unpaidCents > 0 || s.voided?.count > 0) && (
+        <div className="small">
+          {s.invitationsCents > 0 && <div className="spread"><span>Invitaciones de la casa</span><span>{money(s.invitationsCents)}</span></div>}
+          {s.unpaidCents > 0 && <div className="spread"><span>Impagos</span><span>{money(s.unpaidCents)}</span></div>}
+          {s.voided?.count > 0 && <div className="spread"><span>Facturas anuladas ({s.voided.count})</span><span>{money(s.voided.cents)}</span></div>}
+        </div>
+      )}
       <div className="row">
         <button className="btn small" onClick={() => setMove({ kind: 'out', amount: '', reason: '' })}>Salida de efectivo</button>
         <button className="btn small" onClick={() => setMove({ kind: 'in', amount: '', reason: '' })}>Entrada de efectivo</button>
@@ -138,6 +145,9 @@ export function ZResult({ z, onClose }: { z: any; onClose: () => void }) {
           <div>Tickets: {r.documents.simplified}{r.documents.first && ` (${r.documents.first} a ${r.documents.last})`} · Facturas: {r.documents.full}</div>
           {r.vat.map((v: any) => <div key={v.rate} className="spread"><span>IVA {v.rate}% · base {money(v.baseCents)}</span><span>{money(v.vatCents)}</span></div>)}
           {r.discountsCents > 0 && <div className="spread"><span>Descuentos y cupones</span><span>{money(r.discountsCents)}</span></div>}
+          {r.invitationsCents > 0 && <div className="spread"><span>Invitaciones de la casa</span><span>{money(r.invitationsCents)}</span></div>}
+          {r.unpaidCents > 0 && <div className="spread"><span>Impagos</span><span>{money(r.unpaidCents)}</span></div>}
+          {r.voided?.count > 0 && <div className="spread"><span>Facturas anuladas ({r.voided.count})</span><span>{money(r.voided.cents)}</span></div>}
           <div>Productos anulados: {r.cancelledItems}</div>
         </div>
         {r.byWaiter.length > 0 && <div className="card small">{r.byWaiter.map((w: any) => <div key={w.name} className="spread"><span>{w.name} ({w.count})</span><span>{money(w.cents)}</span></div>)}</div>}

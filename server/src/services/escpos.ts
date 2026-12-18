@@ -136,7 +136,7 @@ export function kitchenTicket(d: KitchenTicketData, width = 48): Buffer {
   return t.rule('=').cut().build();
 }
 
-const DOC_TITLE: Record<string, string> = { proforma: 'CUENTA (PROFORMA)', simplified: 'FACTURA SIMPLIFICADA', full: 'FACTURA' };
+const DOC_TITLE: Record<string, string> = { proforma: 'CUENTA (PROFORMA)', simplified: 'FACTURA SIMPLIFICADA', full: 'FACTURA', rectifying: 'FACTURA RECTIFICATIVA' };
 const METHOD: Record<string, string> = { cash: 'Efectivo', card: 'Tarjeta', bizum: 'Bizum' };
 
 /** Ticket o factura a partir del documento guardado (mismo contenido que la vista previa en pantalla). */
@@ -159,6 +159,10 @@ export function documentTicket(doc: { type: string; series: string; number: numb
   t.align('left').rule();
   t.bold(true).line(`${DOC_TITLE[doc.type] ?? doc.type} ${doc.series}-${String(doc.number).padStart(5, '0')}`).bold(false);
   t.line(`${ddmmyy(doc.created_at)} · ${p.place}`);
+  if (p.rectifies) {
+    t.line(`Rectifica a: ${p.rectifies.series}-${String(p.rectifies.number).padStart(5, '0')} del ${ddmmyy(p.rectifies.date)}`);
+    if (p.reason) t.wrap(`Motivo: ${p.reason}`);
+  }
   if (p.waiter) t.line(`Atendido por: ${p.waiter}`);
   if (p.customer) {
     t.rule().line(`Cliente: ${p.customer.name}`).line(`NIF ${p.customer.taxId}`);
@@ -169,7 +173,7 @@ export function documentTicket(doc: { type: string; series: string; number: numb
     if (l.unitCents === 0 && String(l.name).includes('·')) continue; // platos incluidos en un menú
     t.pair(`${l.qty} ${l.name}`, euros(l.unitCents * l.qty));
   }
-  for (const d of p.discounts ?? []) t.pair(d.label, `-${euros(d.amountCents)}`);
+  for (const d of p.discounts ?? []) t.pair(d.label, euros(-d.amountCents));
   if (p.loyaltyCustomer) t.line(`Cliente: ${p.loyaltyCustomer}`);
   t.rule().bold(true).size(2).pair('TOTAL', euros(doc.total_cents).replace(' €', '€')).size(1).bold(false);
   for (const v of p.vat ?? []) t.pair(`IVA ${v.rate}% base ${euros(v.baseCents)}`, euros(v.vatCents));
@@ -218,6 +222,9 @@ export function zReport(est: string, r: any, width = 48): Buffer {
   t.line(`Facturas completas: ${r.documents.full}`);
   for (const v of r.vat) t.pair(`IVA ${v.rate}% base ${euros(v.baseCents)}`, euros(v.vatCents));
   if (r.discountsCents) t.pair('Descuentos y cupones', euros(r.discountsCents));
+  if (r.invitationsCents) t.pair('Invitaciones de la casa', euros(r.invitationsCents));
+  if (r.unpaidCents) t.pair('Impagos', euros(r.unpaidCents));
+  if (r.voided?.count) t.pair(`Facturas anuladas (${r.voided.count})`, euros(r.voided.cents));
   t.line(`Productos anulados: ${r.cancelledItems}`).rule();
   for (const w of r.byWaiter) t.pair(`${w.name} (${w.count})`, euros(w.cents));
   if (r.pendingAccounts.length) { t.rule().bold(true).line('CUENTAS ABIERTAS AL CERRAR').bold(false); for (const p of r.pendingAccounts) t.pair(p.place, euros(p.pendingCents)); }

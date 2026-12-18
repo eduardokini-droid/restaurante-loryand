@@ -13,9 +13,12 @@ export interface Account {
   id: string; tableId: string | null; tableLabel: string | null; barName: string | null; waiterName: string | null; status: string;
   items: Item[]; payments: { id: string; method: string; amountCents: number; createdAt: string }[];
   totalCents: number; paidCents: number; pendingCents: number; undeliveredCount: number; heldCourses: number[];
-  itemsTotalCents: number; discountCents: number; discounts: { id: string; label: string; amountCents: number }[];
+  itemsTotalCents: number; discountCents: number; discounts: { id: string; label: string; amountCents: number; kind?: string; items?: { itemId: string; qty: number }[] }[];
+  closeReason?: string | null; closeNote?: string; unpaidCents?: number;
   customer: { id: string; name: string; points: number } | null;
 }
+
+const CLOSE_LABEL: Record<string, string> = { impago: 'Impago', invitacion: 'Invitación de la casa', error: 'Cobro anulado' };
 
 const statusBadge = (s: string) => ({ ready: 'terra', received: 'terra', held: 'grey', cancelled: 'danger', delivered: '' } as Record<string, string>)[s] ?? 'warn';
 
@@ -24,10 +27,13 @@ export function AccountView({ accountId, onAddMore, onClosed, onMoved }: { accou
   const [paying, setPaying] = useState(false);
   const [online, setOnline] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [closing, setClosing] = useState(false);
   const { me } = useSession();
   const [doc, setDoc] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const toast = useToast();
+  const canVoid = !!me?.modules.includes('cash');
 
   const load = useCallback(() => { api<Account>(`/api/service/accounts/${accountId}`).then(setAcc).catch(() => {}); }, [accountId]);
   useEffect(load, [load]);
@@ -52,7 +58,7 @@ export function AccountView({ accountId, onAddMore, onClosed, onMoved }: { accou
           <h2 style={{ margin: 0 }}>{acc.tableLabel ? `Mesa ${acc.tableLabel}` : `Barra · ${acc.barName}`}</h2>
           <span className="small muted">{acc.waiterName ? `Camarero: ${acc.waiterName}` : 'Sin camarero asignado'}</span>
         </div>
-        <span className={`badge ${acc.status === 'paid' ? '' : 'warn'}`}>{acc.status === 'paid' ? 'Cobrada' : acc.status === 'open' ? 'Abierta' : 'Anulada'}</span>
+        <span className={`badge ${acc.closeReason ? 'danger' : acc.status === 'paid' ? '' : 'warn'}`}>{CLOSE_LABEL[acc.closeReason ?? ''] ?? (acc.status === 'paid' ? 'Cobrada' : acc.status === 'open' ? 'Abierta' : 'Anulada')}</span>
       </div>
 
       {ready.length > 0 && (
@@ -101,6 +107,7 @@ export function AccountView({ accountId, onAddMore, onClosed, onMoved }: { accou
       </div>
 
       {acc.status === 'open' && <CustomerAndCoupon acc={acc} onChange={setAcc} />}
+      {acc.closeReason && <p className="notice small">{CLOSE_LABEL[acc.closeReason]}{acc.unpaidCents ? ` · sin cobrar ${money(acc.unpaidCents)}` : ''}{acc.closeNote ? ` · ${acc.closeNote}` : ''}</p>}
       {acc.status !== 'open' && acc.customer && <p className="small muted">Cliente: {acc.customer.name} · {acc.customer.points} puntos</p>}
       <ErrorText error={error} />
       {acc.status === 'open' && (
@@ -112,6 +119,8 @@ export function AccountView({ accountId, onAddMore, onClosed, onMoved }: { accou
           <button className="btn" disabled={busy || !live.length} onClick={proforma}>Imprimir cuenta</button>
           {me?.onlinePayment && <button className="btn" disabled={!acc.pendingCents} onClick={() => setOnline(true)}>Cobrar con QR · Tarjeta / Bizum</button>}
           <button className="btn primary" disabled={!acc.pendingCents} onClick={() => setPaying(true)}>Cobrar</button>
+          {canVoid && acc.pendingCents > 0 && <button className="btn" onClick={() => setInviting(true)}>Invitar…</button>}
+          {canVoid && acc.pendingCents > 0 && <button className="btn danger" onClick={() => setClosing(true)}>Cerrar sin cobrar…</button>}
         </div>
       )}
       {acc.status === 'paid' && <TicketButton accountId={acc.id} onOpen={setDoc} />}
@@ -121,7 +130,9 @@ export function AccountView({ accountId, onAddMore, onClosed, onMoved }: { accou
         if (r.documentId) { setDoc(r.documentId); onClosed?.(); }
       }} />}
       {online && <OnlinePaymentModal accountId={acc.id} onClose={() => { setOnline(false); load(); }} onPaid={() => { load(); onClosed?.(); }} />}
-      {doc && <DocumentPrint id={doc} onClose={() => setDoc(null)} />}
+      {doc && <DocumentPrint id={doc} onClose={() => setDoc(null)} onVoided={() => load()} />}
+      {inviting && <InviteModal acc={acc} onClose={() => setInviting(false)} onDone={(a) => { setInviting(false); setAcc(a); toast('Invitación anotada'); }} />}
+      {closing && <CloseUnpaidModal acc={acc} onClose={() => setClosing(false)} onDone={() => { setClosing(false); load(); onClosed?.(); }} />}
       {moving && <MoveTable acc={acc} onClose={() => setMoving(false)} onDone={(label) => { setMoving(false); toast(`Cuenta pasada a la mesa ${label}`); load(); onMoved?.(); }} />}
     </div>
   );
@@ -267,5 +278,66 @@ function CustomerAndCoupon({ acc, onChange }: { acc: Account; onChange: (a: Acco
       </div>
       {creating && <CustomerForm initialName={q} onClose={() => setCreating(false)} onDone={(c) => { setCreating(false); assign(c.id); }} />}
     </details>
+  );
+}
+
+/** Invitar unos productos: salen en el ticket como «Invitación» y se descuentan. */
+function InviteModal({ acc, onClose, onDone }: { acc: Account; onClose: () => void; onDone: (a: Account) => void }) {
+  const invited = new Map<string, number>();
+  for (const d of acc.discounts) if (d.kind === 'invitation') for (const x of d.items ?? []) invited.set(x.itemId, (invited.get(x.itemId) ?? 0) + x.qty);
+  const items = acc.items.filter((i) => i.status !== 'cancelled' && !i.parentItemId)
+    .map((i) => ({ ...i, left: i.qty - i.paidQty - (invited.get(i.id) ?? 0) })).filter((i) => i.left > 0);
+  const [pick, setPick] = useState<Record<string, number>>({});
+  const { busy, error, run } = useAction();
+  const sel = Object.entries(pick).filter(([, n]) => n > 0).map(([itemId, qty]) => ({ itemId, qty }));
+  const amount = sel.reduce((t, x) => t + (items.find((i) => i.id === x.itemId)?.unitCents ?? 0) * x.qty, 0);
+  return (
+    <Modal title="Invitar productos" onClose={onClose}>
+      <p className="small muted">Elige lo que invita la casa. Sale en el ticket como «Invitación» y se descuenta del total. Para invitar toda la cuenta usa «Cerrar sin cobrar».</p>
+      <table className="list"><tbody>{items.map((i) => {
+        const n = pick[i.id] ?? 0;
+        return (
+          <tr key={i.id}>
+            <td>{i.name}{i.option && <div className="small muted">{i.option}</div>}</td>
+            <td className="right" style={{ whiteSpace: 'nowrap' }}>
+              <span className="qty">
+                <button onClick={() => setPick({ ...pick, [i.id]: Math.max(0, n - 1) })} aria-label="Menos">−</button>
+                <strong>{n}</strong>
+                <button onClick={() => setPick({ ...pick, [i.id]: Math.min(i.left, n + 1) })} aria-label="Más">+</button>
+              </span>
+              <div className="small muted">de {i.left} · {money(i.unitCents)}</div>
+            </td>
+          </tr>
+        );
+      })}</tbody></table>
+      <ErrorText error={error} />
+      <button className="btn primary block mt" disabled={busy || !sel.length} onClick={() => run(async () => onDone(await api(`/api/service/accounts/${acc.id}/invite`, { body: { items: sel } })))}>
+        Invitar {amount ? money(amount) : ''}
+      </button>
+    </Modal>
+  );
+}
+
+/** Cerrar una cuenta sin cobrarla: el cliente se fue sin pagar o la casa invita toda la cuenta. No se emite factura. */
+function CloseUnpaidModal({ acc, onClose, onDone }: { acc: Account; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState<'impago' | 'invitacion'>('impago');
+  const [note, setNote] = useState('');
+  const { busy, error, run } = useAction();
+  const toast = useToast();
+  return (
+    <Modal title="Cerrar sin cobrar" onClose={onClose}>
+      <p>Se cierra la cuenta <strong>sin cobrar {money(acc.pendingCents)}</strong>. No se emite factura y queda anotado en la caja y en los informes.</p>
+      <div className="stack">
+        <label className="row" style={{ gap: '.5rem' }}><input type="radio" style={{ width: 'auto' }} checked={reason === 'impago'} onChange={() => setReason('impago')} /><span><strong>Impago</strong> · el cliente se ha ido sin pagar</span></label>
+        <label className="row" style={{ gap: '.5rem' }}><input type="radio" style={{ width: 'auto' }} checked={reason === 'invitacion'} onChange={() => setReason('invitacion')} /><span><strong>Invitación de la casa</strong> · invita el local</span></label>
+        <label>{reason === 'impago' ? 'Qué ha pasado (obligatorio)' : 'Nota (opcional)'}<input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={reason === 'impago' ? 'Ej.: se fueron sin pagar' : 'Ej.: cliente habitual, cumpleaños…'} /></label>
+      </div>
+      <ErrorText error={error} />
+      <button className="btn danger block mt" disabled={busy || (reason === 'impago' && !note.trim())} onClick={() => run(async () => {
+        await api(`/api/service/accounts/${acc.id}/close-unpaid`, { body: { reason, note } });
+        toast(reason === 'impago' ? 'Cuenta cerrada como impago' : 'Cuenta cerrada como invitación');
+        onDone();
+      })}>Cerrar la cuenta sin cobrar</button>
+    </Modal>
   );
 }

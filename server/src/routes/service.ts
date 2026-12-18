@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { sql } from '../db.js';
-import { type Actor, actorLabel, can, establishmentOf, requireActor, requireService } from '../auth.js';
+import { type Actor, actorLabel, can, establishmentOf, requireActor, requireModule, requireService } from '../auth.js';
 import { AppError, conflict, forbidden, notFound } from '../errors.js';
 import { parse } from '../validate.js';
 import { notify } from '../realtime.js';
@@ -12,6 +12,7 @@ import { createOrder, fireNextCourse, orderInput, setItemsStatus } from '../serv
 import { paymentInput, registerPayment } from '../services/payments.js';
 import { convertToFull, issueDocument } from '../services/documents.js';
 import { setGuests, setPhysicalState } from '../services/tables.js';
+import { closeUnpaid, inviteItems, voidDocument } from '../services/voids.js';
 import { endShift, startShift } from '../services/timesheet.js';
 import { autoOpenDrawer, autoPrintTicket, printFire, printOrder } from '../services/printing.js';
 
@@ -371,6 +372,47 @@ export default async function serviceRoutes(app: FastifyInstance) {
       await audit(tx, est, actorLabel(a), 'document.full', { from: did, to: out.document.id });
       return out.document;
     });
+    return r;
+  });
+
+  // ---------- Anulaciones: solo quien tiene permiso de caja (encargado o administrador) ----------
+  const voidNote = z.string().trim().max(200).default('');
+
+  /** Cerrar sin cobrar: el cliente se fue sin pagar o la casa invita toda la cuenta. No se emite factura. */
+  app.post('/api/service/accounts/:id/close-unpaid', async (req) => {
+    const a = requireModule(req, 'cash');
+    const est = establishmentOf(req);
+    const { id: aid } = parse(id, req.params);
+    const b = parse(z.object({ reason: z.enum(['impago', 'invitacion']), note: voidNote }), req.body);
+    if (b.reason === 'impago' && !b.note) throw new AppError(400, 'note_required', 'Indica qué ha pasado (por ejemplo, «se fueron sin pagar»)');
+    const r = await closeUnpaid(est, aid, b.reason, b.note, { actor: actorLabel(a), userId: a.kind === 'user' ? a.id : null });
+    notify(est, ['payments', 'tables', 'requests'], await tableTokenOfAccount(aid));
+    return r;
+  });
+
+  /** Invitar productos sueltos de una cuenta abierta (una ronda, un postre...). */
+  app.post('/api/service/accounts/:id/invite', async (req) => {
+    const a = requireModule(req, 'cash');
+    const est = establishmentOf(req);
+    const { id: aid } = parse(id, req.params);
+    const b = parse(z.object({
+      items: z.array(z.object({ itemId: z.string().uuid(), qty: z.number().int().positive() })).min(1).max(200),
+      note: voidNote,
+    }), req.body);
+    const r = await inviteItems(est, aid, b.items, b.note, { actor: actorLabel(a), userId: a.kind === 'user' ? a.id : null });
+    notify(est, ['payments'], await tableTokenOfAccount(aid));
+    return r;
+  });
+
+  /** Anular una factura ya emitida: factura rectificativa y devolución de sus cobros. */
+  app.post('/api/service/documents/:id/void', async (req) => {
+    const a = requireModule(req, 'cash');
+    const est = establishmentOf(req);
+    const { id: did } = parse(id, req.params);
+    const b = parse(z.object({ reason: z.enum(['impago', 'invitacion', 'error']), note: voidNote }), req.body);
+    if (!b.note) throw new AppError(400, 'note_required', 'Indica el motivo de la anulación');
+    const r = await voidDocument(est, did, b.reason, b.note, { actor: actorLabel(a), userId: a.kind === 'user' ? a.id : null });
+    notify(est, ['payments', 'tables'], r.accountId ? await tableTokenOfAccount(r.accountId) : undefined);
     return r;
   });
 

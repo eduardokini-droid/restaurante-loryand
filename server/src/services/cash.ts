@@ -1,5 +1,6 @@
 import { sql, type Tx } from '../db.js';
 import { conflict } from '../errors.js';
+import { lossesBetween } from './voids.js';
 
 type Q = typeof sql | Tx;
 
@@ -14,6 +15,10 @@ export interface CashSummary {
   vat: Array<{ rate: number; baseCents: number; vatCents: number; totalCents: number }>;
   discountsCents: number;
   cancelledItems: number;
+  /** Invitaciones de la casa, impagos y facturas anuladas (rectificativas) de esta caja. */
+  invitationsCents: number;
+  unpaidCents: number;
+  voided: { count: number; cents: number };
   byWaiter: Array<{ name: string; count: number; cents: number }>;
   pendingAccounts: Array<{ place: string; pendingCents: number }>;
   onlineConflicts: number;
@@ -54,17 +59,21 @@ export async function addMovement(est: string, kind: 'in' | 'out', amountCents: 
 /** Resumen de la caja: lo que debería haber en efectivo y el informe Z. */
 export async function summarize(q: Q, s: Record<string, any>): Promise<CashSummary> {
   const to = s.closed_at ?? new Date();
-  const methods = await q`select method, count(*)::int as count, coalesce(sum(amount_cents), 0)::int as cents from payments where cash_session_id = ${s.id} group by method`;
+  const methods = await q`select method, (count(*) filter (where amount_cents > 0))::int as count, coalesce(sum(amount_cents), 0)::int as cents from payments where cash_session_id = ${s.id} group by method`;
   const byMethod = { cash: { count: 0, cents: 0 }, card: { count: 0, cents: 0 }, bizum: { count: 0, cents: 0 } };
   for (const m of methods) byMethod[m.method as keyof typeof byMethod] = { count: m.count, cents: m.cents };
   const movements = await q`select kind, amount_cents, reason, actor, created_at from cash_movements where session_id = ${s.id} order by created_at`;
   const inC = movements.filter((m) => m.kind === 'in').reduce((a, m) => a + m.amount_cents, 0);
   const outC = movements.filter((m) => m.kind === 'out').reduce((a, m) => a + m.amount_cents, 0);
   // Documentos de las cuentas cobradas en esta caja (sin contar los tickets sustituidos por factura).
+  // Las facturas anuladas siguen contando: su rectificativa (en negativo) las compensa en el IVA.
   const docs = await q`
     select d.type, d.series, d.number, d.payload->'vat' as vat from documents d
-    where d.establishment_id = ${s.establishment_id} and d.status = 'valid' and d.type in ('simplified','full')
-      and d.account_id in (select distinct account_id from payments where cash_session_id = ${s.id})
+    where d.establishment_id = ${s.establishment_id}
+      and ((d.status in ('valid','voided') and d.type in ('simplified','full')
+            and d.account_id in (select distinct account_id from payments where cash_session_id = ${s.id} and amount_cents > 0))
+        or (d.type = 'rectifying'
+            and d.account_id in (select distinct account_id from payments where cash_session_id = ${s.id} and amount_cents < 0)))
     order by d.series, d.number`;
   const vatMap = new Map<number, { baseCents: number; vatCents: number; totalCents: number }>();
   for (const d of docs) for (const v of d.vat ?? []) {
@@ -75,10 +84,10 @@ export async function summarize(q: Q, s: Record<string, any>): Promise<CashSumma
   const simplified = docs.filter((d) => d.type === 'simplified');
   const label = (d: Record<string, any>) => `${d.series}-${String(d.number).padStart(5, '0')}`;
   const [{ disc }] = await q`select coalesce(sum(ad.amount_cents), 0)::int as disc from account_discounts ad
-                             where ad.account_id in (select distinct account_id from payments where cash_session_id = ${s.id})`;
+                             where ad.kind <> 'invitation' and ad.account_id in (select distinct account_id from payments where cash_session_id = ${s.id})`;
   const [{ cancelled }] = await q`select count(*)::int as cancelled from audit_log where establishment_id = ${s.establishment_id}
                                   and action = 'items.cancel' and created_at between ${s.opened_at} and ${to}`;
-  const byWaiter = await q`select coalesce(w.name, u.name, 'Cobro online') as name, count(*)::int as count, sum(p.amount_cents)::int as cents
+  const byWaiter = await q`select coalesce(w.name, u.name, 'Cobro online') as name, (count(*) filter (where p.amount_cents > 0))::int as count, sum(p.amount_cents)::int as cents
                            from payments p left join waiters w on w.id = p.waiter_id left join users u on u.id = p.user_id
                            where p.cash_session_id = ${s.id} group by 1 order by 3 desc`;
   const pending = await q`
@@ -87,6 +96,7 @@ export async function summarize(q: Q, s: Record<string, any>): Promise<CashSumma
        - coalesce((select sum(amount_cents) from payments where account_id = a.id), 0)
        - coalesce((select sum(amount_cents) from account_discounts where account_id = a.id), 0))::int as pending
     from accounts a left join tables t on t.id = a.table_id where a.establishment_id = ${s.establishment_id} and a.status = 'open'`;
+  const losses = await lossesBetween(q, s.establishment_id, s.opened_at, to);
   const [{ conflicts }] = await q`select count(*)::int as conflicts from online_payments where establishment_id = ${s.establishment_id} and status = 'conflict'`;
   return {
     openedAt: s.opened_at, openingFloatCents: s.opening_float_cents,
@@ -94,9 +104,9 @@ export async function summarize(q: Q, s: Record<string, any>): Promise<CashSumma
     movements: movements.map((m) => ({ kind: m.kind, amountCents: m.amount_cents, reason: m.reason, actor: m.actor, createdAt: m.created_at })),
     movementsInCents: inC, movementsOutCents: outC,
     expectedCashCents: s.opening_float_cents + byMethod.cash.cents + inC - outC,
-    documents: { simplified: simplified.length, full: docs.length - simplified.length, first: simplified[0] ? label(simplified[0]) : null, last: simplified.length ? label(simplified[simplified.length - 1]) : null },
+    documents: { simplified: simplified.length, full: docs.filter((d) => d.type === 'full').length, first: simplified[0] ? label(simplified[0]) : null, last: simplified.length ? label(simplified[simplified.length - 1]) : null },
     vat: [...vatMap.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => ({ rate, ...v })),
-    discountsCents: disc, cancelledItems: cancelled,
+    discountsCents: disc, cancelledItems: cancelled, ...losses,
     byWaiter: byWaiter.map((w) => ({ name: w.name, count: w.count, cents: w.cents })),
     pendingAccounts: pending.filter((p) => p.pending > 0).map((p) => ({ place: p.place, pendingCents: p.pending })),
     onlineConflicts: conflicts,

@@ -5,10 +5,11 @@ import { api } from '../lib/api';
 import { DOC_LABEL, dateTime, money } from '../lib/format';
 import { ErrorText, Modal, useAction, useToast } from './ui';
 
-export function DocumentPrint({ id, onClose }: { id: string; onClose: () => void }) {
+export function DocumentPrint({ id, onClose, onVoided }: { id: string; onClose: () => void; onVoided?: (r: { reopened: boolean }) => void }) {
   const [docId, setDocId] = useState(id);
   const [d, setD] = useState<any>(null);
   const [converting, setConverting] = useState(false);
+  const [voiding, setVoiding] = useState(false);
   useEffect(() => { api(`/api/service/documents/${docId}`).then(setD).catch(() => {}); }, [docId]);
   const { me } = useSession();
   const settings = (me?.establishment?.settings ?? {}) as Record<string, unknown>;
@@ -22,6 +23,7 @@ export function DocumentPrint({ id, onClose }: { id: string; onClose: () => void
   return (
     <Modal title={DOC_LABEL[d.type]} onClose={onClose}>
       {d.status === 'replaced' && <p className="notice small">Este ticket se sustituyó por una factura completa. No lo entregues como justificante.</p>}
+      {d.status === 'voided' && <p className="notice small">Esta factura está <strong>anulada</strong> por una factura rectificativa. No la entregues como justificante.</p>}
       <div className="printable">
         <div className="doc">
           {logo && <div className="c"><img src={logo} alt="" style={{ maxWidth: 160, maxHeight: 70, objectFit: 'contain', filter: 'grayscale(1)' }} /></div>}
@@ -32,13 +34,14 @@ export function DocumentPrint({ id, onClose }: { id: string; onClose: () => void
           <hr />
           <div><strong>{DOC_LABEL[d.type]}</strong> {d.series}-{String(d.number).padStart(5, '0')}</div>
           <div>{dateTime(d.created_at)} · {p.place}</div>
+          {p.rectifies && <div>Rectifica a: {p.rectifies.series}-{String(p.rectifies.number).padStart(5, '0')} del {dateTime(p.rectifies.date)}{p.reason && <><br />Motivo: {p.reason}</>}</div>}
           {p.waiter && <div>Atendido por: {p.waiter}</div>}
           {c && <><hr /><div><strong>Cliente:</strong> {c.name}</div><div>NIF {c.taxId}</div><div>{c.address} {c.postalCode} {c.city}</div></>}
           <hr />
           {p.lines.filter((l: any) => l.unitCents > 0 || !l.name.includes('·')).map((l: any, i: number) => (
             <div key={i} className="l"><span>{l.qty} {l.name}</span><span>{money(l.unitCents * l.qty)}</span></div>
           ))}
-          {p.discounts?.map((x: any, i: number) => <div key={`d${i}`} className="l"><span>{x.label}</span><span>-{money(x.amountCents)}</span></div>)}
+          {p.discounts?.map((x: any, i: number) => <div key={`d${i}`} className="l"><span>{x.label}</span><span>{money(-x.amountCents)}</span></div>)}
           {p.loyaltyCustomer && <div>Cliente: {p.loyaltyCustomer}</div>}
           <hr />
           <div className="l"><strong>TOTAL</strong><strong>{money(d.total_cents)}</strong></div>
@@ -46,7 +49,7 @@ export function DocumentPrint({ id, onClose }: { id: string; onClose: () => void
             <div key={v.rate} className="l small"><span>IVA {v.rate}% · base {money(v.baseCents)}</span><span>{money(v.vatCents)}</span></div>
           ))}
           {d.type === 'proforma' && <><hr /><div className="c"><strong>DOCUMENTO INFORMATIVO · NO ES JUSTIFICANTE DE PAGO</strong></div></>}
-          {d.type !== 'proforma' && p.payments?.length > 0 && <><hr />{p.payments.map((x: any) => <div key={x.id} className="l"><span>{({ cash: 'Efectivo', card: 'Tarjeta', bizum: 'Bizum' } as any)[x.method]}</span><span>{money(x.amountCents)}</span></div>)}</>}
+          {d.type !== 'proforma' && p.payments?.length > 0 && <><hr />{p.payments.map((x: any, i: number) => <div key={x.id ?? i} className="l"><span>{({ cash: 'Efectivo', card: 'Tarjeta', bizum: 'Bizum' } as any)[x.method]}</span><span>{money(x.amountCents)}</span></div>)}</>}
           {qr && <><hr /><div className="c"><strong>¿Necesita factura completa?</strong><br />Escanee el código e indique sus datos<br /><img src={qr} alt="QR para pedir la factura completa" width={120} height={120} /></div></>}
           <hr /><div className="c">Gracias por su visita</div>
         </div>
@@ -55,7 +58,10 @@ export function DocumentPrint({ id, onClose }: { id: string; onClose: () => void
         <TicketPrinterButton id={d.id} />
         <button className="btn" onClick={() => window.print()}>Imprimir desde el navegador</button>
         {d.type === 'simplified' && d.status === 'valid' && <button className="btn" onClick={() => setConverting(true)}>Factura completa…</button>}
+        {(d.type === 'simplified' || d.type === 'full') && d.status === 'valid' && me?.modules.includes('cash') && <button className="btn danger" onClick={() => setVoiding(true)}>Anular factura…</button>}
       </div>
+      {voiding && <VoidForm documentId={d.id} label={`${d.series}-${String(d.number).padStart(5, '0')}`} total={d.total_cents} onClose={() => setVoiding(false)}
+        onDone={(r) => { setVoiding(false); setDocId(r.rectifying.id); onVoided?.(r); }} />}
       {converting && <FullInvoiceForm documentId={d.id} onClose={() => setConverting(false)} onDone={(newId) => { setConverting(false); setDocId(newId); }} />}
     </Modal>
   );
@@ -96,5 +102,39 @@ function TicketPrinterButton({ id }: { id: string }) {
       <button className="btn primary" disabled={busy} onClick={() => run(async () => { await api(`/api/service/documents/${id}/print`, { body: {} }); toast('Enviado a la impresora de tickets'); })}>Imprimir ticket</button>
       {error && <span className="error small">{error}</span>}
     </>
+  );
+}
+
+const VOID_REASONS = [
+  { k: 'impago', label: 'Impago', help: 'El cliente no ha pagado: se fue, la tarjeta fue rechazada…' },
+  { k: 'invitacion', label: 'Invitación de la casa', help: 'Al final no se cobra: invita el local.' },
+  { k: 'error', label: 'Cobro erróneo', help: 'Se cobró mal (forma de pago, mesa o importe equivocados). La cuenta se reabre para cobrarla bien.' },
+] as const;
+
+/** Anular una factura: no se borra, se emite una factura rectificativa y se devuelven sus cobros en la caja. */
+function VoidForm({ documentId, label, total, onClose, onDone }: { documentId: string; label: string; total: number; onClose: () => void; onDone: (r: any) => void }) {
+  const [reason, setReason] = useState<'impago' | 'invitacion' | 'error'>('impago');
+  const [note, setNote] = useState('');
+  const { busy, error, run } = useAction();
+  const toast = useToast();
+  return (
+    <Modal title={`Anular la factura ${label}`} onClose={onClose}>
+      <p className="small muted">La factura no se borra: se emite una <strong>factura rectificativa</strong> de {money(-total)} y el cobro se descuenta de la caja. Queda registrado quién la anula y por qué.</p>
+      <div className="stack">
+        {VOID_REASONS.map((r) => (
+          <label key={r.k} className="row" style={{ alignItems: 'flex-start', gap: '.5rem' }}>
+            <input type="radio" checked={reason === r.k} onChange={() => setReason(r.k)} style={{ width: 'auto', marginTop: '.3rem' }} />
+            <span><strong>{r.label}</strong><div className="small muted">{r.help}</div></span>
+          </label>
+        ))}
+        <label>Motivo (obligatorio)<input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: se fueron sin pagar, tarjeta rechazada…" /></label>
+      </div>
+      <ErrorText error={error} />
+      <button className="btn danger block mt" disabled={busy || !note.trim()} onClick={() => run(async () => {
+        const r = await api(`/api/service/documents/${documentId}/void`, { body: { reason, note } });
+        toast(r.reopened ? 'Factura anulada. La cuenta está abierta otra vez para cobrarla bien.' : 'Factura anulada');
+        onDone(r);
+      })}>Anular y emitir la rectificativa</button>
+    </Modal>
   );
 }

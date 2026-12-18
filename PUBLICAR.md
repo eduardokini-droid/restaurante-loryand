@@ -172,3 +172,15 @@ Desde ahora, los avisos por WhatsApp solo se envían a quien lo ha aceptado (cas
 Nota: estas facturas también tendrán que cumplir VERI*FACTU cuando se implante (lo dejamos para el final, junto con el de los restaurantes).
 
 **Importante al actualizar:** los locales que ya existían conservan todas sus funciones. Cuando asignes un plan a un local, ese local pasará a ver solo las funciones de su plan.
+
+## 14. Invitaciones, impagos y facturas anuladas
+Solo quien tiene permiso de **caja** (administrador o encargado) puede hacerlo; los camareros, no.
+- **Invitar productos** (una ronda, un postre): en la cuenta abierta, **Invitar…** y elegir qué se invita.
+  Sale en el ticket como «Invitación: …» y se descuenta.
+- **Cerrar sin cobrar**: en la cuenta abierta, **Cerrar sin cobrar…** → **Impago** (se fueron sin pagar; hay que
+  escribir qué pasó) o **Invitación de la casa** (toda la cuenta). No se emite factura.
+- **Anular una factura ya cobrada**: abrir el ticket (desde la cuenta o en **Ventas y caja → Registro documental**) y
+  pulsar **Anular factura…**. La factura **no se borra**: se emite una **factura rectificativa** (serie R) en negativo
+  y el cobro se descuenta de la caja. Motivos: **Impago**, **Invitación de la casa** o **Cobro erróneo** (la cuenta se
+  reabre para cobrarla bien, por ejemplo si se marcó tarjeta y era efectivo).
+- Todo queda registrado (quién, cuándo y por qué) y sale en la caja, en el cierre Z y en el informe de ventas en Excel.

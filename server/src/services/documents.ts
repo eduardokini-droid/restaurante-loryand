@@ -1,8 +1,8 @@
 import type { Tx } from '../db.js';
 import { accountSummary } from './accounts.js';
 
-export type DocType = 'proforma' | 'simplified' | 'full';
-const PREFIX: Record<DocType, string> = { proforma: 'P', simplified: 'T', full: 'F' };
+export type DocType = 'proforma' | 'simplified' | 'full' | 'rectifying';
+const PREFIX: Record<DocType, string> = { proforma: 'P', simplified: 'T', full: 'F', rectifying: 'R' };
 
 /** Desglose de IVA: los precios de la carta incluyen IVA. */
 export function vatBreakdown(lines: Array<{ unitCents: number; qty: number; vatRate: number }>, discountCents = 0) {
@@ -33,7 +33,7 @@ export type DocScope =
   | { kind: 'remaining' }                                              // ticket final: lo no pagado por productos
   | { kind: 'split'; paymentId: string; items: Array<{ itemId: string; qty: number }>; amountCents: number };
 
-async function nextNumber(tx: Tx, establishmentId: string, type: DocType) {
+export async function nextNumber(tx: Tx, establishmentId: string, type: DocType) {
   const series = `${PREFIX[type]}${new Date().getFullYear()}`;
   const [{ next }] = await tx`select coalesce(max(number), 0) + 1 as next from documents where establishment_id = ${establishmentId} and series = ${series}`;
   return { series, number: next as number };
@@ -62,7 +62,8 @@ export async function issueDocument(tx: Tx, establishmentId: string, accountId: 
     const [{ split }] = await tx`select coalesce(sum(pi.amount_cents), 0)::int as split from payment_items pi join payments p on p.id = pi.payment_id where p.account_id = ${accountId}`;
     total = summary.totalCents - split;
     const splitPayments = new Set((await tx`select distinct payment_id from payment_items pi join payments p on p.id = pi.payment_id where p.account_id = ${accountId}`).map((r) => r.payment_id));
-    payments = summary.payments.filter((p) => !splitPayments.has(p.id));
+    // Los cobros anulados (y sus devoluciones) no figuran en el ticket nuevo.
+    payments = summary.payments.filter((p) => !splitPayments.has(p.id) && !p.refunded && !p.refundOf);
     if (!lines.length || total <= 0) return null;
   }
   const gross = lines.reduce((s, l) => s + l.unitCents * l.qty, 0);

@@ -21,8 +21,9 @@ export interface AccountSummary {
     paidQty: number;
     createdAt: string;
   }>;
-  payments: Array<{ id: string; method: string; amountCents: number; createdAt: string }>;
-  discounts: Array<{ id: string; label: string; amountCents: number; couponId: string | null }>;
+  payments: Array<{ id: string; method: string; amountCents: number; createdAt: string; refundOf: string | null; refunded: boolean }>;
+  discounts: Array<{ id: string; label: string; amountCents: number; couponId: string | null; kind: string; items: Array<{ itemId: string; qty: number }> }>;
+  closeReason: string | null; closeNote: string; unpaidCents: number;
   customer: { id: string; name: string; points: number } | null;
   itemsTotalCents: number;
   discountCents: number;
@@ -47,8 +48,10 @@ export async function accountSummary(q: Q, accountId: string, establishmentId?: 
     from order_items i join orders o on o.id = i.order_id
     where o.account_id = ${accountId}
     order by o.number, coalesce(i.parent_item_id, i.id), i.parent_item_id nulls first, i.course, i.name`;
-  const payments = await q`select id, method, amount_cents, created_at from payments where account_id = ${accountId} order by created_at`;
-  const discounts = await q`select id, label, amount_cents, coupon_id from account_discounts where account_id = ${accountId} order by created_at`;
+  const payments = await q`select p.id, p.method, p.amount_cents, p.created_at, p.refund_of,
+                                   exists (select 1 from payments r where r.refund_of = p.id) as refunded
+                            from payments p where p.account_id = ${accountId} order by p.created_at`;
+  const discounts = await q`select id, label, amount_cents, coupon_id, kind, items from account_discounts where account_id = ${accountId} order by created_at`;
   const [customer] = a.customer_id ? await q`select id, name, points from customers where id = ${a.customer_id}` : [];
   const live = items.filter((i) => i.status !== 'cancelled');
   const itemsTotalCents = live.reduce((s, i) => s + i.unit_cents * i.qty, 0);
@@ -67,19 +70,21 @@ export async function accountSummary(q: Q, accountId: string, establishmentId?: 
     status: a.status,
     openedAt: a.opened_at,
     closedAt: a.closed_at,
+    closeReason: a.close_reason ?? null, closeNote: a.close_note ?? '', unpaidCents: a.unpaid_cents ?? 0,
     items: items.map((i) => ({
       id: i.id, orderId: i.order_id, orderNumber: i.order_number, name: i.name, option: i.option,
       unitCents: i.unit_cents, vatRate: Number(i.vat_rate), qty: i.qty, destination: i.destination,
       course: i.course, status: i.status, createdAt: i.order_created_at, parentItemId: i.parent_item_id, paidQty: i.paid_qty,
     })),
-    payments: payments.map((p) => ({ id: p.id, method: p.method, amountCents: p.amount_cents, createdAt: p.created_at })),
-    discounts: discounts.map((d) => ({ id: d.id, label: d.label, amountCents: d.amount_cents, couponId: d.coupon_id })),
+    payments: payments.map((p) => ({ id: p.id, method: p.method, amountCents: p.amount_cents, createdAt: p.created_at, refundOf: p.refund_of as string | null, refunded: p.refunded as boolean })),
+    discounts: discounts.map((d) => ({ id: d.id, label: d.label, amountCents: d.amount_cents, couponId: d.coupon_id, kind: d.kind as string, items: (d.items ?? []) as Array<{ itemId: string; qty: number }> })),
     customer: customer ? { id: customer.id, name: customer.name, points: customer.points } : null,
     itemsTotalCents,
     discountCents,
     totalCents,
     paidCents,
-    pendingCents: totalCents - paidCents,
+    // Una cuenta cerrada (cobrada, impago o factura anulada) ya no tiene nada pendiente.
+    pendingCents: a.status === 'open' ? totalCents - paidCents : 0,
     undeliveredCount: live.filter((i) => i.destination !== 'none' && i.status !== 'delivered').length,
     heldCourses: [...new Set(live.filter((i) => i.status === 'held').map((i) => i.course as number))].sort(),
   };

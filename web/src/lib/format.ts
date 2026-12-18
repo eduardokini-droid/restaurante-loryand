@@ -15,7 +15,7 @@ export const PHYSICAL_LABEL: Record<string, string> = {
 };
 export const METHOD_LABEL: Record<string, string> = { cash: 'Efectivo', card: 'Tarjeta', bizum: 'Bizum' };
 export const ZONE_LABEL: Record<string, string> = { salon: 'Salón', terraza: 'Terraza', barra: 'Barra', reservado: 'Reservado' };
-export const DOC_LABEL: Record<string, string> = { proforma: 'Proforma', simplified: 'Factura simplificada', full: 'Factura completa' };
+export const DOC_LABEL: Record<string, string> = { proforma: 'Proforma', simplified: 'Factura simplificada', full: 'Factura completa', rectifying: 'Factura rectificativa' };
 export const ALLERGENS: Record<string, string> = {
   gluten: 'Gluten', crustaceos: 'Crustáceos', huevos: 'Huevos', pescado: 'Pescado', cacahuetes: 'Cacahuetes',
   soja: 'Soja', lacteos: 'Lácteos', frutos_cascara: 'Frutos de cáscara', apio: 'Apio', mostaza: 'Mostaza',
