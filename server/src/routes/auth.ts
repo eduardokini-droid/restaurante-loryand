@@ -109,10 +109,13 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.get('/api/auth/me', async (req) => {
     const a = requireActor(req);
+    // El gestor no pertenece a ningún local: trabaja con el que eligió en Plataforma (cabecera x-establishment-id).
+    const h = req.headers['x-establishment-id'];
+    const estId = a.establishmentId ?? (a.kind === 'user' && a.role === 'superadmin' && typeof h === 'string' && /^[0-9a-f-]{36}$/i.test(h) ? h : null);
     let establishment = null;
-    if (a.establishmentId) {
-      const [e] = await sql`select e.id, e.slug, e.name, e.features, e.settings, e.business_type, case when e.logo_image_id is null then null else '/api/img/' || e.logo_image_id end as logo_url from establishments e where e.id = ${a.establishmentId}`;
-      establishment = e;
+    if (estId) {
+      const [e] = await sql`select e.id, e.slug, e.name, e.features, e.settings, e.business_type, case when e.logo_image_id is null then null else '/api/img/' || e.logo_image_id end as logo_url from establishments e where e.id = ${estId}`;
+      establishment = e ?? null;
     }
     let shift = null;
     let staffRole: string | null = null;
@@ -123,8 +126,8 @@ export default async function authRoutes(app: FastifyInstance) {
       staffRole = s?.staff_role ?? 'sala';
     }
     let onlinePayment = false;
-    if (a.establishmentId) {
-      const [pay] = await sql`select 1 from integrations i join establishments e on e.id = i.establishment_id where i.establishment_id = ${a.establishmentId} and i.kind = 'redsys' and i.enabled and i.secret_enc is not null and 'online' = any(e.features)`;
+    if (estId) {
+      const [pay] = await sql`select 1 from integrations i join establishments e on e.id = i.establishment_id where i.establishment_id = ${estId} and i.kind = 'redsys' and i.enabled and i.secret_enc is not null and 'online' = any(e.features)`;
       onlinePayment = !!pay;
     }
     const mfaRequired = a.kind === 'user' && a.role === 'superadmin' && !a.mfa && config.requireGestorMfa;

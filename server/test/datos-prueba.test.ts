@@ -93,3 +93,17 @@ describe('borrar datos de prueba de un local', () => {
     expect((await call(gestor, 'POST', `/api/platform/establishments/${est}/reset-test-data`, { confirmName: 'El Tardeo', goLive: false })).statusCode).toBe(200);
   });
 });
+
+describe('Gestor dentro de un local', () => {
+  it('«/me» devuelve el local elegido (nombre, enlace y logotipo)', async () => {
+    const [img] = await sql`insert into images (establishment_id, kind, mime, bytes, data) values (${est}, 'logo', 'image/png', 1, ${Buffer.from([0])}) returning id`;
+    await sql`update establishments set logo_image_id = ${img.id} where id = ${est}`;
+    const sinLocal = (await call(gestor, 'GET', '/api/auth/me')).json();
+    expect(sinLocal.establishment).toBeNull();
+    const r = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: gestor, 'x-establishment-id': est } });
+    expect(r.json().establishment).toMatchObject({ id: est, slug: 'tardeo', name: 'El Tardeo', logo_url: `/api/img/${img.id}` });
+    // Un administrador sigue viendo siempre su propio local, aunque mande otra cabecera.
+    const a = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: admin, 'x-establishment-id': other } });
+    expect(a.json().establishment.id).toBe(est);
+  });
+});
