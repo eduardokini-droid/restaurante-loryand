@@ -1,5 +1,6 @@
 import { sql, type Tx } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
+import { notify } from '../realtime.js';
 
 type Q = typeof sql | Tx;
 export const TZ = 'Europe/Madrid';
@@ -41,13 +42,25 @@ export async function autoCloseForgotten(waiterId?: string): Promise<number> {
   return rows.length;
 }
 
+/** Avisa al panel (Personal, Registro de jornada) de que alguien ha fichado o está en pausa. */
+async function notifyShift(waiterId: string) {
+  const [w] = await sql`select establishment_id from waiters where id = ${waiterId}`;
+  if (w) notify(w.establishment_id, ['waiters']);
+}
+
 export async function startShift(waiterId: string) {
   await autoCloseForgotten(waiterId);
   const [s] = await sql`insert into shifts (waiter_id) values (${waiterId}) on conflict do nothing returning *`;
+  await notifyShift(waiterId);
   return s ?? null;
 }
 
 export async function endShift(waiterId: string) {
+  await endShiftTx(waiterId);
+  await notifyShift(waiterId);
+}
+
+async function endShiftTx(waiterId: string) {
   return sql.begin(async (tx) => {
     const [s] = await tx`select id from shifts where waiter_id = ${waiterId} and status = 'valid' and ended_at is null for update`;
     if (!s) throw conflict('not_on_shift', 'No tienes ningún turno abierto');
@@ -57,6 +70,11 @@ export async function endShift(waiterId: string) {
 }
 
 export async function toggleBreak(waiterId: string, start: boolean) {
+  await toggleBreakTx(waiterId, start);
+  await notifyShift(waiterId);
+}
+
+async function toggleBreakTx(waiterId: string, start: boolean) {
   return sql.begin(async (tx) => {
     const [s] = await tx`select id from shifts where waiter_id = ${waiterId} and status = 'valid' and ended_at is null for update`;
     if (!s) throw conflict('not_on_shift', 'Ficha la entrada antes de iniciar una pausa');

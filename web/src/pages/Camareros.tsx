@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { api } from '../lib/api';
 import { time } from '../lib/format';
 import { useSession } from '../lib/session';
+import { useLive } from '../lib/realtime';
 import { ErrorText, Modal, useAction, useToast } from '../components/ui';
 
 interface Waiter { id: string; code: number; name: string; active: boolean; qr_token: string; username: string; table_ids: string[]; shift_started_at: string | null; staff_role: string; document_id: string }
@@ -23,6 +24,8 @@ export default function Camareros() {
     api('/api/admin/establishment').then((e) => setShared(e.settings.sharedTables)).catch(() => {});
   }, []);
   useEffect(load, [load]);
+  // Quien ficha desde el móvil aparece «en turno» sin tener que recargar la página.
+  useLive(() => api('/api/admin/waiters').then(setWaiters).catch(() => {}), ['waiters'], { intervalMs: 15000 });
 
   const create = () => run(async () => { const w = await api('/api/admin/waiters', { body: form }); toast(`Creado ${w.username}`); setForm({ name: '', pin: '', staffRole: 'sala', documentId: '' }); load(); });
   const patch = (w: Waiter, body: object, msg?: string) => run(async () => { await api(`/api/admin/waiters/${w.id}`, { method: 'PATCH', body }); if (msg) toast(msg); load(); });

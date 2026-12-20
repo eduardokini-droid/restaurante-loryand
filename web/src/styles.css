@@ -63,6 +63,7 @@ label > input, label > select, label > textarea { margin-top: .25rem; color: var
 .grid { display: grid; gap: .75rem; }
 .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .grid.tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+@media (max-width: 420px) { .grid.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
 .right { text-align: right; }
@@ -110,8 +111,11 @@ table.list th { font-size: .78rem; text-transform: uppercase; letter-spacing: .0
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .table-tile.paid_occupied { background: #2d2716; } }
 
 /* Constructor de pedidos */
-.builder { display: grid; grid-template-columns: 1fr 340px; gap: 1rem; align-items: start; }
-@media (max-width: 900px) { .builder { grid-template-columns: 1fr; } }
+.builder { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1rem; align-items: start; }
+/* minmax(0, …): la fila de categorías se desplaza dentro de su sitio en vez de ensanchar la página en el móvil. */
+@media (max-width: 900px) { .builder { grid-template-columns: minmax(0, 1fr); } }
+.builder > * { min-width: 0; }
+@media (max-width: 600px) { .builder .chips { flex-wrap: wrap; overflow-x: visible; } }
 .chips { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: .25rem; }
 .chip { padding: .45rem .8rem; border-radius: 99px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; white-space: nowrap; font-weight: 600; }
 .chip.on { background: var(--green); color: #fff; border-color: var(--green); }
