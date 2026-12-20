@@ -4,11 +4,11 @@ import { api, newRequestId } from '../lib/api';
 import { ALLERGENS, STATUS_LABEL, money } from '../lib/format';
 import { useLive } from '../lib/realtime';
 import { ErrorText, Modal, useAction } from '../components/ui';
-import { MenuChooser, menuName, type DailyMenu } from '../components/OrderBuilder';
+import { MenuChooser, OffMenuBanner, menuName, type DailyMenu } from '../components/OrderBuilder';
 import { LANGS, allergenName, t as tt, trCategory, trProduct, type Lang } from '../lib/i18n';
 import { LegalLinks } from './Legal';
 
-interface P { id: string; name: string; description: string; price_cents: number; options: string[]; allergens: string[]; category_id: string | null; subcategory_id: string | null; photo_url: string | null; translations?: Record<string, { name?: string; description?: string }> }
+interface P { id: string; name: string; description: string; price_cents: number; options: string[]; allergens: string[]; category_id: string | null; subcategory_id: string | null; photo_url: string | null; off_menu?: boolean; translations?: Record<string, { name?: string; description?: string }> }
 interface Data { establishment: string; slug?: string; logoUrl?: string | null; table: { label: string; accessOpen: boolean }; categories: { id: string; parent_id: string | null; name: string; translations?: Record<string, string> }[]; products: P[]; dailyMenu: DailyMenu | null; onlinePayment?: boolean }
 interface Line { key: string; p: P; option: string | null; qty: number; menu?: Record<string, string> }
 
@@ -31,6 +31,7 @@ export default function ClientMenu() {
   const setLang = (l: Lang) => { setLangState(l); try { localStorage.setItem('loryand.lang', l); } catch { /* */ } };
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [offOpen, setOffOpen] = useState(false);
   const [code, setCode] = useState(() => { try { return sessionStorage.getItem(codeKey) ?? ''; } catch { return ''; } });
   const [askCode, setAskCode] = useState<null | (() => void)>(null);
   const [account, setAccount] = useState<any>(null);
@@ -47,11 +48,12 @@ export default function ClientMenu() {
   useEffect(loadAccount, [loadAccount]);
   useLive(loadAccount, ['orders', 'payments'], { tableToken: token });
 
+  const offMenu = data?.products.filter((p) => p.off_menu) ?? [];
   const roots = data?.categories.filter((c) => !c.parent_id) ?? [];
   const sections = useMemo(() => {
     if (!data || !cat) return [];
     const subs = data.categories.filter((c) => c.parent_id === cat);
-    const inCat = data.products.filter((p) => p.category_id === cat);
+    const inCat = data.products.filter((p) => p.category_id === cat && !p.off_menu);
     const out = subs.map((s) => ({ title: trCategory(s, lang), items: inCat.filter((p) => p.subcategory_id === s.id) })).filter((s) => s.items.length);
     const rest = inCat.filter((p) => !p.subcategory_id);
     return rest.length ? [{ title: '', items: rest }, ...out] : out;
@@ -115,6 +117,7 @@ export default function ClientMenu() {
 
       {view === 'menu' ? (
         <div style={{ padding: '0 1rem' }}>
+          {offMenu.length > 0 && <div style={{ marginTop: '1rem' }}><OffMenuBanner count={offMenu.length} label={tt('offMenu', lang)} onClick={() => setOffOpen(true)} /></div>}
           <div className="chips" style={{ position: 'sticky', top: 0, background: 'var(--cream)', padding: '.75rem 0', zIndex: 2 }}>
             {roots.map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{trCategory(c, lang)}</button>)}
           </div>
@@ -175,6 +178,22 @@ export default function ClientMenu() {
           setLines((ls) => [...ls, { key: `menu|${Date.now()}|${Math.random()}`, p, option: Object.values(choice).join(' · '), qty: 1, menu: choice }]);
           setMenuOpen(false);
         }} />
+      )}
+      {offOpen && (
+        <Modal title={`★ ${tt('offMenu', lang)}`} onClose={() => setOffOpen(false)}>
+          <div className="stack">
+            {offMenu.map((p) => (
+              <button key={p.id} className="offmenu-item" onClick={() => { setOffOpen(false); setDetail(p); }}>
+                {p.photo_url && <img src={p.photo_url} alt="" loading="lazy" />}
+                <span className="offmenu-text">
+                  <span className="spread"><strong>{trProduct(p, lang).name}</strong><strong>{money(p.price_cents)}</strong></span>
+                  {trProduct(p, lang).description && <span className="small muted">{trProduct(p, lang).description}</span>}
+                  {p.allergens.length > 0 && <span className="small" style={{ color: 'var(--terra)' }}>{tt('contains', lang)}: {p.allergens.map((a) => allergenName(a, lang, ALLERGENS[a])).join(', ')}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Modal>
       )}
       {detail && (
         <Modal title={trProduct(detail, lang).name} onClose={() => setDetail(null)}>

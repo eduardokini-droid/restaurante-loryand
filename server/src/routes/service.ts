@@ -107,7 +107,7 @@ export default async function serviceRoutes(app: FastifyInstance) {
     const est = establishmentOf(req);
     const categories = await sql`select id, parent_id, name, sort from categories where establishment_id = ${est} order by sort, name`;
     const products = await sql`
-      select id, name, description, price_cents, destination, course, visible, options, allergens, category_id, subcategory_id, photo_url
+      select id, name, description, price_cents, destination, course, visible, off_menu, options, allergens, category_id, subcategory_id, photo_url
       from products where establishment_id = ${est} and not archived order by name`;
     const best = await sql`
       select i.product_id, sum(i.qty)::int as n from order_items i join orders o on o.id = i.order_id

@@ -8,7 +8,7 @@ import { DocumentPrint } from './DocumentPrint';
 
 export interface MenuProduct {
   id: string; name: string; description: string; price_cents: number; destination: 'kitchen' | 'bar';
-  course: number; visible: boolean; options: string[]; allergens: string[]; category_id: string | null; subcategory_id: string | null; photo_url?: string | null;
+  course: number; visible: boolean; off_menu?: boolean; options: string[]; allergens: string[]; category_id: string | null; subcategory_id: string | null; photo_url?: string | null;
 }
 interface Category { id: string; parent_id: string | null; name: string }
 interface Line { key: string; product: MenuProduct; option: string | null; qty: number; menu?: Record<string, string> }
@@ -26,6 +26,7 @@ export function OrderBuilder({ target, targetLabel, extraBody, onSent, quick = f
 }) {
   const [menu, setMenu] = useState<{ categories: Category[]; products: MenuProduct[]; bestSellers: string[]; dailyMenu: DailyMenu | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [offOpen, setOffOpen] = useState(false);
   const [cat, setCat] = useState<string>('best');
   const [sub, setSub] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -43,6 +44,7 @@ export function OrderBuilder({ target, targetLabel, extraBody, onSent, quick = f
 
   useEffect(() => { api('/api/service/menu').then(setMenu).catch(() => {}); }, []);
 
+  const offMenu = menu?.products.filter((p) => p.off_menu) ?? [];
   const roots = menu?.categories.filter((c) => !c.parent_id) ?? [];
   const subs = menu?.categories.filter((c) => c.parent_id === cat) ?? [];
   const shown = useMemo(() => {
@@ -99,6 +101,7 @@ export function OrderBuilder({ target, targetLabel, extraBody, onSent, quick = f
   return (
     <div className="builder">
       <div className="stack">
+        {offMenu.length > 0 && <OffMenuBanner count={offMenu.length} label="Fuera de carta hoy" onClick={() => setOffOpen(true)} />}
         <input placeholder="Buscar producto…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar producto" />
         {!search && (
           <>
@@ -188,6 +191,22 @@ export function OrderBuilder({ target, targetLabel, extraBody, onSent, quick = f
 
       {ticket && <DocumentPrint id={ticket} onClose={() => setTicket(null)} />}
       {menuOpen && menu.dailyMenu && <MenuChooser menu={menu.dailyMenu} onClose={() => setMenuOpen(false)} onAdd={(c) => { addMenu(c); setMenuOpen(false); }} />}
+      {offOpen && (
+        <Modal title="★ Fuera de carta hoy" onClose={() => setOffOpen(false)}>
+          <div className="stack">
+            {offMenu.map((p) => (
+              <button key={p.id} className="offmenu-item" onClick={() => { pick(p); setOffOpen(false); if (!p.options.length) toast(`Añadido: ${p.name}`); }}>
+                {p.photo_url && <img src={p.photo_url} alt="" loading="lazy" />}
+                <span className="offmenu-text">
+                  <span className="spread"><strong>{p.name}</strong><strong>{money(p.price_cents)}</strong></span>
+                  {p.description && <span className="small muted">{p.description}</span>}
+                  <span className="small muted">{p.destination === 'bar' ? 'Barra' : 'Cocina'}{p.allergens.length > 0 && ` · Alérgenos: ${p.allergens.map((a) => ALLERGENS[a] ?? a).join(', ')}`}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
       {choosing && (
         <Modal title={choosing.name} onClose={() => setChoosing(null)}>
           {choosing.allergens.length > 0 && <p className="small muted">Alérgenos: {choosing.allergens.map((a) => ALLERGENS[a] ?? a).join(', ')}</p>}
@@ -224,3 +243,14 @@ export function MenuChooser({ menu, onClose, onAdd, lang = 'es' }: { menu: Daily
 
 /** El nombre por defecto «Menú del día» se traduce; un nombre propio del local se deja tal cual. */
 export const menuName = (name: string, lang: Lang) => (lang !== 'es' && name.trim().toLowerCase() === 'menú del día' ? t('dailyMenu', lang) : name);
+
+/** Franja que parpadea suavemente para avisar de los platos fuera de carta del día. */
+export function OffMenuBanner({ count, label, onClick }: { count: number; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="offmenu-banner" onClick={onClick}>
+      <span className="offmenu-dot" aria-hidden="true" />
+      <span>★ {label}</span>
+      <span className="offmenu-count">{count}</span>
+    </button>
+  );
+}

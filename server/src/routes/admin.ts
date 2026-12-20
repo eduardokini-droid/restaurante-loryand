@@ -62,6 +62,7 @@ const productSchema = z.object({
   destination: z.enum(['kitchen', 'bar']).default('kitchen'),
   course: z.number().int().min(1).max(5).default(1),
   visible: z.boolean().default(true),
+  offMenu: z.boolean().default(false),
   options: z.union([z.string(), z.array(z.string())]).default([]).transform(splitOptions),
   allergens: z.array(z.enum(ALLERGENS)).default([]),
   categoryId: z.string().uuid().nullable().default(null),
@@ -79,6 +80,7 @@ const productEdit = z.object({
   destination: z.enum(['kitchen', 'bar']),
   course: z.number().int().min(1).max(5),
   visible: z.boolean(),
+  offMenu: z.boolean(),
   options: z.union([z.string(), z.array(z.string())]).transform(splitOptions),
   allergens: z.array(z.enum(ALLERGENS)),
   categoryId: z.string().uuid().nullable(),
@@ -339,7 +341,7 @@ export default async function adminRoutes(app: FastifyInstance) {
   const productCols = (p: z.infer<typeof productEdit>) => {
     const m: Record<string, string> = {
       name: 'name', description: 'description', priceCents: 'price_cents', vatRate: 'vat_rate', destination: 'destination',
-      course: 'course', visible: 'visible', options: 'options', allergens: 'allergens', categoryId: 'category_id',
+      course: 'course', visible: 'visible', offMenu: 'off_menu', options: 'options', allergens: 'allergens', categoryId: 'category_id',
       subcategoryId: 'subcategory_id', photoUrl: 'photo_url', translations: 'translations',
     };
     const out: Record<string, unknown> = {};

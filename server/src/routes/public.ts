@@ -52,7 +52,7 @@ export default async function publicRoutes(app: FastifyInstance) {
     const t = await tableByToken(tk);
     const categories = await sql`select id, parent_id, name, sort, translations from categories where establishment_id = ${t.establishment_id} order by sort, name`;
     const products = await sql`
-      select id, name, description, price_cents, options, allergens, category_id, subcategory_id, photo_url, translations
+      select id, name, description, price_cents, options, allergens, category_id, subcategory_id, photo_url, translations, off_menu
       from products where establishment_id = ${t.establishment_id} and visible and not archived order by name`;
     const [dailyMenu] = await sql`select name, price_cents, sections from daily_menus where establishment_id = ${t.establishment_id} and active`;
     const [pay] = await sql`select 1 from integrations i join establishments e on e.id = i.establishment_id where i.establishment_id = ${t.establishment_id} and i.kind = 'redsys' and i.enabled and i.secret_enc is not null and 'online' = any(e.features)`;

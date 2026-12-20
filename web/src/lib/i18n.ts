@@ -7,6 +7,7 @@ const T: Record<string, Partial<Record<Lang, string>>> = {
   myOrder: { es: 'Mi pedido', en: 'My order', fr: 'Ma commande', de: 'Meine Bestellung', it: 'Il mio ordine', pt: 'O meu pedido', ru: 'Мой заказ' },
   callWaiter: { es: 'Llamar al camarero', en: 'Call the waiter', fr: 'Appeler le serveur', de: 'Kellner rufen', it: 'Chiama il cameriere', pt: 'Chamar o empregado', ru: 'Позвать официанта' },
   wantPay: { es: 'Quiero pagar', en: 'I want to pay', fr: 'Je veux payer', de: 'Ich möchte zahlen', it: 'Vorrei pagare', pt: 'Quero pagar', ru: 'Хочу оплатить' },
+  offMenu: { es: 'Fuera de carta hoy', en: "Today's specials", fr: 'Hors carte du jour', de: 'Heute außerhalb der Karte', it: 'Fuori menù di oggi', pt: 'Fora da carta hoje', ru: 'Вне меню сегодня' },
   dailyMenu: { es: 'Menú del día', en: 'Set menu of the day', fr: 'Menu du jour', de: 'Tagesmenü', it: 'Menù del giorno', pt: 'Menu do dia', ru: 'Комплексный обед' },
   first: { es: 'Primero', en: 'First course', fr: 'Entrée', de: 'Vorspeise', it: 'Primo', pt: 'Entrada', ru: 'Первое' },
   second: { es: 'Segundo', en: 'Main course', fr: 'Plat', de: 'Hauptgericht', it: 'Secondo', pt: 'Prato principal', ru: 'Второе' },

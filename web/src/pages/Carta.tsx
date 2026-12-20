@@ -9,7 +9,7 @@ import { ImportMenu } from '../components/ImportMenu';
 interface Category { id: string; parent_id: string | null; name: string; sort: number }
 interface Product {
   id: string; name: string; description: string; price_cents: number; vat_rate: string; destination: string; course: number;
-  visible: boolean; options: string[]; allergens: string[]; category_id: string | null; subcategory_id: string | null; photo_url: string | null;
+  visible: boolean; off_menu?: boolean; options: string[]; allergens: string[]; category_id: string | null; subcategory_id: string | null; photo_url: string | null;
   translations: Record<string, { name: string; description: string; manual?: boolean }>;
 }
 
@@ -38,7 +38,8 @@ export default function Carta() {
   const translateAll = () => { api('/api/admin/translate-missing', { body: {} }).then(() => loadTr()).catch(() => {}); };
   const missing = trStatus ? trStatus.missing.products + trStatus.missing.categories : 0;
   const catName = (id: string | null) => cats.find((c) => c.id === id)?.name ?? '—';
-  const shown = products.filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()) && (!catFilter || p.category_id === catFilter));
+  const shown = products.filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()) && (!catFilter || (catFilter === 'off' ? p.off_menu : p.category_id === catFilter)));
+  const offCount = products.filter((p) => p.off_menu).length;
 
   return (
     <div className="stack">
@@ -62,6 +63,7 @@ export default function Carta() {
           <input style={{ maxWidth: 280 }} placeholder="Buscar producto" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <select style={{ maxWidth: 220 }} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
             <option value="">Todas las categorías</option>
+            <option value="off">★ Fuera de carta hoy ({offCount})</option>
             {cats.filter((c) => !c.parent_id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
@@ -76,7 +78,8 @@ export default function Carta() {
                   <td>{catName(p.category_id)}{p.subcategory_id && <div className="small muted">{catName(p.subcategory_id)}</div>}</td>
                   <td><span className={`badge ${p.destination === 'bar' ? 'terra' : ''}`}>{p.destination === 'bar' ? 'Barra' : 'Cocina'}</span></td>
                   <td className="right">{money(p.price_cents)}<div className="small muted">IVA {Number(p.vat_rate)}%</div></td>
-                  <td>{p.visible ? <span className="badge">Visible</span> : <span className="badge grey">Oculto</span>}</td>
+                  <td>{p.visible ? <span className="badge">Visible</span> : <span className="badge grey">Oculto</span>}
+                    {p.off_menu && <div><span className="badge terra">★ Fuera de carta</span></div>}</td>
                 </tr>
               ))}
             </tbody>
@@ -161,7 +164,7 @@ function ProductForm({ product, cats, onClose, onSaved }: { product: Product | n
   const [f, setF] = useState({
     name: product?.name ?? '', description: product?.description ?? '',
     price: product ? (product.price_cents / 100).toFixed(2) : '', vatRate: product ? Number(product.vat_rate) : 10,
-    destination: product?.destination ?? 'kitchen', course: product?.course ?? 1, visible: product?.visible ?? true,
+    destination: product?.destination ?? 'kitchen', course: product?.course ?? 1, visible: product?.visible ?? true, offMenu: product?.off_menu ?? false,
     options: product?.options.join('\n') ?? '', allergens: product?.allergens ?? [],
     categoryId: product?.category_id ?? '', subcategoryId: product?.subcategory_id ?? '', photoUrl: product?.photo_url ?? '',
   });
@@ -188,7 +191,7 @@ function ProductForm({ product, cats, onClose, onSaved }: { product: Product | n
     if (!Number.isFinite(priceCents)) throw new Error('Precio no válido');
     const body = {
       name: f.name, description: f.description, priceCents, vatRate: f.vatRate, destination: f.destination, course: f.course,
-      visible: f.visible, options: f.options, allergens: f.allergens, categoryId: f.categoryId || null,
+      visible: f.visible, offMenu: f.offMenu, options: f.options, allergens: f.allergens, categoryId: f.categoryId || null,
       subcategoryId: f.subcategoryId || null, photoUrl: f.photoUrl || null,
       translations: Object.fromEntries(Object.entries(tr).filter(([, v]) => v.name || v.description)),
     };
@@ -248,6 +251,8 @@ function ProductForm({ product, cats, onClose, onSaved }: { product: Product | n
         <p className="small muted">Al guardar, el producto se traduce solo a los 6 idiomas (tarda unos segundos). Lo que escribas a mano aquí se respeta. Revisa nombres comerciales e ingredientes.</p>
       </details>
       <label className="check"><input type="checkbox" checked={f.visible} onChange={(e) => set('visible', e.target.checked)} /> Visible en la carta del cliente</label>
+      <label className="check"><input type="checkbox" checked={f.offMenu} onChange={(e) => set('offMenu', e.target.checked)} /> <strong>★ Fuera de carta hoy</strong></label>
+      <p className="small muted" style={{ marginTop: '-.4rem' }}>Sale aparte, en una franja que parpadea en el móvil del camarero y en la carta del cliente. Desmárcalo cuando se acabe o cambie el plato del día.</p>
       <ErrorText error={error} />
       <div className="spread mt">
         {product ? <button className="btn danger" disabled={busy} onClick={archive}>Eliminar</button> : <span />}
