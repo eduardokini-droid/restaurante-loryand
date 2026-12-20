@@ -111,13 +111,14 @@ Direcciones: `/gestion` (panel), `/personal` (PDA), `/carta/<código-de-mesa>` (
 ## Pruebas
 
 ```bash
-npm test                    # 146 pruebas de integración contra PostgreSQL (base loryand_test)
+npm test                    # 148 pruebas de integración contra PostgreSQL (base loryand_test)
 node e2e/servicio-completo.cjs /tmp/capturas   # servicio completo en navegador real
 node e2e/fase2.cjs /tmp/capturas               # lista de espera, reservas, menú y factura completa
 node e2e/fase3.cjs /tmp/capturas               # plano, almacén, cupones, idiomas, copias y tarjeta
 node e2e/fase4.cjs /tmp/capturas               # cobro con QR (Redsys simulado) y aviso por WhatsApp
 node e2e/impresion.cjs /tmp/capturas           # agente real con impresora de red simulada
 node e2e/anulaciones.cjs /tmp/capturas         # invitaciones, impagos y facturas anuladas (rectificativa)
+node e2e/datos-prueba.cjs /tmp/capturas         # el gestor borra los datos de prueba y deja el local en marcha
 node e2e/acceso.cjs /tmp/capturas              # acceso de camareros desde el TPV con QR de un solo uso + PIN
 node e2e/caja.cjs /tmp/capturas                # apertura, salida de efectivo, recuento y cierre Z
 node e2e/jornada.cjs /tmp/capturas             # fichaje con pausa, corrección con historial, CSV y hoja mensual

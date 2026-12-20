@@ -56,6 +56,7 @@ function Clientes({ onChange }: { onChange: () => void }) {
   const [list, setList] = useState<any[]>([]);
   const [contract, setContract] = useState<any | null>(null);
   const [creating, setCreating] = useState(false);
+  const [resetting, setResetting] = useState<any | null>(null);
   const { error, run } = useAction();
   const load = useCallback(() => { api<any[]>('/api/platform/clients').then(setList).catch(() => {}); }, []);
   useEffect(load, [load]);
@@ -76,7 +77,8 @@ function Clientes({ onChange }: { onChange: () => void }) {
               <td style={{ minWidth: 200 }}><div style={{ display: 'flex', gap: '.6rem', alignItems: 'center' }}>
                 <div style={{ width: 40, height: 40, flex: 'none', borderRadius: 8, border: '1px solid var(--line)', background: '#fff', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
                   {e.logo_url ? <img src={e.logo_url} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <span className="small muted">{e.name.slice(0, 1)}</span>}</div>
-                <div><strong>{e.name}</strong><div className="small muted">{BUSINESS_TYPE[e.business_type] ?? ''} · <code>{e.slug}</code>{!e.active && ' · desactivado'}</div></div></div></td>
+                <div><strong>{e.name}</strong><div className="small muted">{BUSINESS_TYPE[e.business_type] ?? ''} · <code>{e.slug}</code>{!e.active && ' · desactivado'}</div>
+                  {e.live_since ? <span className="badge">En marcha desde {new Date(e.live_since).toLocaleDateString('es-ES')}</span> : <span className="badge warn">En pruebas</span>}</div></div></td>
               <td>{e.plan_name ? <>{e.plan_name}<div className="small muted">{CONTRACT_STATUS[e.contract_status]} · {PAY_METHOD[e.payment_method]}{e.payment_method === 'direct_debit' && !(e.iban_last4 && e.mandate_ref) && ' (falta mandato)'}</div>
                 {e.renewal_date && <Renewal date={e.renewal_date} />}</> : <span className="badge grey">Sin contrato</span>}</td>
               <td className="right">{e.orders_30d}<div className="small muted">{money(e.sales_30d)} vendidos</div></td>
@@ -88,6 +90,7 @@ function Clientes({ onChange }: { onChange: () => void }) {
                 <button className="btn small primary" onClick={() => enter(e.id)}>Entrar</button>
                 <button className="btn small" onClick={() => setContract(e)}>Contrato</button>
                 <button className="btn small ghost" onClick={() => toggle(e)}>{e.active ? 'Desactivar' : 'Activar'}</button>
+                <button className="btn small ghost" onClick={() => setResetting(e)}>{e.live_since ? 'Puesta en marcha' : 'Datos de prueba'}</button>
               </div></td>
             </tr>
           ))}</tbody>
@@ -95,7 +98,66 @@ function Clientes({ onChange }: { onChange: () => void }) {
       </div>
       {contract && <ContractModal e={contract} onClose={() => setContract(null)} onSaved={() => { setContract(null); load(); onChange(); }} />}
       {creating && <NewEstablishment onClose={() => setCreating(false)} onDone={() => { setCreating(false); load(); }} />}
+      {resetting && <TestDataModal e={resetting} onClose={() => setResetting(null)} onDone={() => { setResetting(null); load(); onChange(); }} />}
     </div>
+  );
+}
+
+/**
+ * Borrar los datos de prueba de un local antes de que empiece a trabajar (tickets, ventas, caja, impresiones…).
+ * Una vez en marcha ya no se puede: las facturas reales solo se anulan con factura rectificativa.
+ */
+function TestDataModal({ e, onClose, onDone }: { e: any; onClose: () => void; onDone: () => void }) {
+  const [info, setInfo] = useState<any>(null);
+  const [o, setO] = useState({ reservations: true, timesheet: true, customers: false, goLive: true });
+  const [confirmName, setConfirmName] = useState('');
+  const [done, setDone] = useState<any>(null);
+  const { busy, error, run } = useAction();
+  const load = useCallback(() => { api(`/api/platform/establishments/${e.id}/test-data`).then(setInfo).catch(() => {}); }, [e.id]);
+  useEffect(load, [load]);
+  if (!info) return null;
+  const c = info.counts;
+  const check = (k: keyof typeof o, label: string) => (
+    <label className="row" style={{ gap: '.5rem' }}><input type="checkbox" style={{ width: 'auto' }} checked={o[k]} onChange={(ev) => setO({ ...o, [k]: ev.target.checked })} />{label}</label>
+  );
+  if (info.liveSince) return (
+    <Modal title={`${info.name} · en marcha`} onClose={onClose}>
+      <p>Este local trabaja de verdad desde el <strong>{new Date(info.liveSince).toLocaleString('es-ES')}</strong>. Sus facturas ya no se pueden borrar: si hay que corregir una, se anula con <strong>factura rectificativa</strong> desde el propio ticket.</p>
+      {c.invoices === 0 && <>
+        <p className="small muted">Todavía no ha emitido ninguna factura. Si lo marcaste en marcha antes de tiempo, puedes volver a ponerlo en pruebas.</p>
+        <ErrorText error={error} />
+        <button className="btn block" disabled={busy} onClick={() => run(async () => { await api(`/api/platform/establishments/${e.id}/live`, { body: { live: false } }); onDone(); })}>Volver a modo de pruebas</button>
+      </>}
+    </Modal>
+  );
+  return (
+    <Modal title={`Datos de prueba · ${info.name}`} onClose={onClose}>
+      {done ? <>
+        <p><strong>Datos de prueba borrados.</strong> {done.live ? 'El local queda en marcha: el próximo ticket será el número 1.' : 'El local sigue en pruebas.'}</p>
+        <button className="btn primary block" onClick={onDone}>Cerrar</button>
+      </> : <>
+        <p className="small muted">Úsalo <strong>antes de que el local empiece a trabajar</strong>, para quitar los tickets y ventas de las pruebas (impresora, camareros…). Se conservan la carta, las mesas y el plano, el personal, las impresoras, el logotipo, los datos del negocio y tu facturación al local.</p>
+        <div className="card small">
+          <div className="spread"><span>Cuentas y pedidos</span><strong>{c.accounts} · {c.orders}</strong></div>
+          <div className="spread"><span>Tickets y facturas</span><strong>{c.invoices}{c.first_invoice && ` (del ${new Date(c.first_invoice).toLocaleDateString('es-ES')} al ${new Date(c.last_invoice).toLocaleDateString('es-ES')})`}</strong></div>
+          <div className="spread"><span>Cobros</span><strong>{c.payments}</strong></div>
+          <div className="spread"><span>Aperturas y cierres de caja</span><strong>{c.cash_sessions}</strong></div>
+          <div className="spread"><span>Trabajos de impresión</span><strong>{c.print_jobs}</strong></div>
+        </div>
+        <div className="stack mt">
+          {check('reservations', `Borrar también reservas y lista de espera (${c.reservations + c.waitlist})`)}
+          {check('timesheet', `Borrar también los fichajes de prueba de los camareros (${c.shifts})`)}
+          {check('customers', `Borrar también los clientes de fidelización (${c.customers})`)}
+          {check('goLive', 'El local empieza a trabajar ya: no permitir más borrados')}
+        </div>
+        <label className="mt">Para confirmar, escribe el nombre del local: <strong>{info.name}</strong><input value={confirmName} onChange={(ev) => setConfirmName(ev.target.value)} /></label>
+        <ErrorText error={error} />
+        <button className="btn danger block mt" disabled={busy || confirmName.trim().toLowerCase() !== String(info.name).trim().toLowerCase()}
+          onClick={() => run(async () => setDone(await api(`/api/platform/establishments/${e.id}/reset-test-data`, { body: { confirmName, ...o } })))}>
+          Borrar datos de prueba
+        </button>
+      </>}
+    </Modal>
   );
 }
 

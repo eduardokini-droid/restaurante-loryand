@@ -184,3 +184,12 @@ Solo quien tiene permiso de **caja** (administrador o encargado) puede hacerlo; 
   y el cobro se descuenta de la caja. Motivos: **Impago**, **Invitación de la casa** o **Cobro erróneo** (la cuenta se
   reabre para cobrarla bien, por ejemplo si se marcó tarjeta y era efectivo).
 - Todo queda registrado (quién, cuándo y por qué) y sale en la caja, en el cierre Z y en el informe de ventas en Excel.
+
+## 15. Borrar los datos de prueba antes de abrir un local
+En **Plataforma → Clientes**, cada local aparece **En pruebas** o **En marcha**.
+- Mientras está **en pruebas**, el botón **Datos de prueba** borra los tickets, ventas, cobros, cajas e impresiones de
+  las pruebas (y, si se marca, reservas, fichajes y clientes). Se conservan la carta, las mesas, el plano, el personal,
+  las impresoras, el logotipo, los datos del negocio y la facturación de Loryand al local. La numeración vuelve a empezar.
+- Hay que escribir el nombre del local para confirmar. Si se deja marcado «El local empieza a trabajar ya», queda
+  **en marcha** y ya no se puede borrar nada más: desde ese momento las facturas solo se anulan con rectificativa.
+- Si se marcó en marcha por error y todavía no ha emitido ninguna factura, se puede volver a modo de pruebas.

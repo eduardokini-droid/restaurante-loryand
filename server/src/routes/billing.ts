@@ -77,7 +77,7 @@ export default async function billingRoutes(app: FastifyInstance) {
   app.get('/api/platform/clients', async (req) => {
     requireSuper(req);
     return sql`
-      select e.id, e.slug, e.name, e.legal_name, e.tax_id, e.email, e.phone, e.features, e.active, e.created_at, e.business_type,
+      select e.id, e.slug, e.name, e.legal_name, e.tax_id, e.email, e.phone, e.features, e.active, e.created_at, e.business_type, e.live_since,
              case when e.logo_image_id is null then null else '/api/img/' || e.logo_image_id end as logo_url,
              (select count(*)::int from orders o where o.establishment_id = e.id and o.created_at > now() - interval '30 days') as orders_30d,
              (select coalesce(sum(p.amount_cents), 0)::int from payments p where p.establishment_id = e.id and p.created_at > now() - interval '30 days') as sales_30d,

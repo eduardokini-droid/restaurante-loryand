@@ -5,6 +5,7 @@ import { actorLabel, hashPassword, requireActor } from '../auth.js';
 import { conflict, forbidden, notFound } from '../errors.js';
 import { parse } from '../validate.js';
 import { audit } from '../services/audit.js';
+import { resetTestData, testDataCounts } from '../services/testData.js';
 
 /** Funciones que se contratan por local. Configuración, mesas, personal, jornada y textos legales van siempre incluidos. */
 export const FEATURES = ['tpv', 'pda', 'kitchen', 'bar', 'menu', 'cash', 'reservations', 'loyalty', 'stock', 'online'] as const;
@@ -19,7 +20,7 @@ function requireSuper(req: FastifyRequest) {
 export default async function platformRoutes(app: FastifyInstance) {
   app.get('/api/platform/establishments', async (req) => {
     requireSuper(req);
-    return sql`select e.id, e.slug, e.name, e.features, e.active, e.created_at,
+    return sql`select e.id, e.slug, e.name, e.features, e.active, e.created_at, e.live_since,
                       (select count(*)::int from tables t where t.establishment_id = e.id and t.active) as active_tables
                from establishments e order by e.name`;
   });
@@ -53,5 +54,48 @@ export default async function platformRoutes(app: FastifyInstance) {
     if (!e) throw notFound('Establecimiento');
     await sql.begin((tx) => audit(tx, id, actorLabel(a), 'establishment.platform_update', b));
     return e;
+  });
+
+  // ---------- Datos de prueba y puesta en marcha ----------
+  const estId = z.object({ id: z.string().uuid() });
+
+  app.get('/api/platform/establishments/:id/test-data', async (req) => {
+    requireSuper(req);
+    const { id } = parse(estId, req.params);
+    const [e] = await sql`select id, name, live_since from establishments where id = ${id}`;
+    if (!e) throw notFound('Establecimiento');
+    return { name: e.name, liveSince: e.live_since, counts: await testDataCounts(sql, id) };
+  });
+
+  /** Borra los datos de prueba de un local que aún no ha empezado a trabajar. */
+  app.post('/api/platform/establishments/:id/reset-test-data', async (req) => {
+    const a = requireSuper(req);
+    const { id } = parse(estId, req.params);
+    const b = parse(z.object({
+      confirmName: z.string().max(120),
+      reservations: z.boolean().default(true),
+      timesheet: z.boolean().default(true),
+      customers: z.boolean().default(false),
+      goLive: z.boolean().default(true),
+    }), req.body);
+    return resetTestData(id, b.confirmName, b, actorLabel(a));
+  });
+
+  /** Marcar (o desmarcar) que el local ya trabaja de verdad. Desmarcarlo solo si aún no hay facturas desde entonces. */
+  app.post('/api/platform/establishments/:id/live', async (req) => {
+    const a = requireSuper(req);
+    const { id } = parse(estId, req.params);
+    const { live } = parse(z.object({ live: z.boolean() }), req.body);
+    return sql.begin(async (tx) => {
+      const [e] = await tx`select id, live_since from establishments where id = ${id} for update`;
+      if (!e) throw notFound('Establecimiento');
+      if (!live && e.live_since) {
+        const [real] = await tx`select 1 from documents where establishment_id = ${id} and type <> 'proforma' and created_at >= ${e.live_since} limit 1`;
+        if (real) throw conflict('has_invoices', 'Este local ya ha emitido facturas desde que empezó a trabajar: no se puede volver a modo de prueba');
+      }
+      const [u] = await tx`update establishments set live_since = ${live ? (e.live_since ?? new Date()) : null} where id = ${id} returning live_since`;
+      await audit(tx, id, actorLabel(a), live ? 'establishment.go_live' : 'establishment.back_to_test', {});
+      return { liveSince: u.live_since };
+    });
   });
 }
