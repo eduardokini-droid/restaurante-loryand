@@ -21,6 +21,7 @@ export default function ClientMenu() {
   const [data, setData] = useState<Data | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [cat, setCat] = useState<string | null>(null);
+  const [sub, setSub] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [detail, setDetail] = useState<P | null>(null);
   const [lang, setLangState] = useState<Lang>(() => {
@@ -54,10 +55,15 @@ export default function ClientMenu() {
     if (!data || !cat) return [];
     const subs = data.categories.filter((c) => c.parent_id === cat);
     const inCat = data.products.filter((p) => p.category_id === cat && !p.off_menu);
-    const out = subs.map((s) => ({ title: trCategory(s, lang), items: inCat.filter((p) => p.subcategory_id === s.id) })).filter((s) => s.items.length);
-    const rest = inCat.filter((p) => !p.subcategory_id);
+    const out = subs.filter((s) => !sub || s.id === sub).map((s) => ({ title: trCategory(s, lang), items: inCat.filter((p) => p.subcategory_id === s.id) })).filter((s) => s.items.length);
+    const rest = sub ? [] : inCat.filter((p) => !p.subcategory_id);
     return rest.length ? [{ title: '', items: rest }, ...out] : out;
-  }, [data, cat, lang]);
+  }, [data, cat, sub, lang]);
+  /** Subcategorías con productos de la categoría elegida (Cafés, Cervezas…), como botones para no tener que bajar buscando. */
+  const subChips = useMemo(() => {
+    if (!data || !cat) return [];
+    return data.categories.filter((c) => c.parent_id === cat && data.products.some((p) => p.subcategory_id === c.id && !p.off_menu));
+  }, [data, cat]);
 
   if (notFound) return <div className="center-page"><div className="card login"><h2>Mesa no encontrada</h2><p>Este enlace no corresponde a ninguna mesa activa. Avisa al camarero.</p></div></div>;
   if (!data) return <p className="muted" style={{ padding: '2rem' }}>Cargando carta…</p>;
@@ -118,8 +124,16 @@ export default function ClientMenu() {
       {view === 'menu' ? (
         <div style={{ padding: '0 1rem' }}>
           {offMenu.length > 0 && <div style={{ marginTop: '1rem' }}><OffMenuBanner count={offMenu.length} label={tt('offMenu', lang)} onClick={() => setOffOpen(true)} /></div>}
-          <div className="chips" style={{ position: 'sticky', top: 0, background: 'var(--cream)', padding: '.75rem 0', zIndex: 2 }}>
-            {roots.map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{trCategory(c, lang)}</button>)}
+          <div style={{ position: 'sticky', top: 0, background: 'var(--cream)', padding: '.75rem 0', zIndex: 2 }}>
+          <div className="chips">
+            {roots.map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => { setCat(c.id); setSub(null); }}>{trCategory(c, lang)}</button>)}
+          </div>
+          {subChips.length > 1 && (
+            <div className="chips subchips">
+              <button className={`chip ${!sub ? 'on' : ''}`} onClick={() => setSub(null)}>{tt('all', lang)}</button>
+              {subChips.map((c) => <button key={c.id} className={`chip ${sub === c.id ? 'on' : ''}`} onClick={() => setSub(c.id)}>{trCategory(c, lang)}</button>)}
+            </div>
+          )}
           </div>
           {data.dailyMenu && (
             <button className="card" style={{ width: '100%', textAlign: 'left', borderColor: 'var(--terra)', marginBottom: '1rem', cursor: 'pointer' }}
@@ -197,12 +211,14 @@ export default function ClientMenu() {
       )}
       {detail && (
         <Modal title={trProduct(detail, lang).name} onClose={() => setDetail(null)}>
-          {detail.photo_url && <img src={detail.photo_url} alt="" style={{ width: '100%', borderRadius: 10 }} />}
+          {detail.photo_url && <img src={detail.photo_url} alt="" style={{ display: 'block', width: '100%', maxHeight: '35vh', objectFit: 'contain', borderRadius: 10, background: 'var(--paper)' }} />}
+          <p style={{ fontSize: '1.3rem', fontWeight: 800, margin: '.6rem 0 0' }}>{money(detail.price_cents)}</p>
           {trProduct(detail, lang).description && <p>{trProduct(detail, lang).description}</p>}
           <p className="small">{detail.allergens.length ? <>Alérgenos: {detail.allergens.map((a) => allergenName(a, lang, ALLERGENS[a])).join(', ')}</> : 'Sin alérgenos declarados. Ante cualquier alergia, consulta al personal.'}</p>
           {data.table.accessOpen && (detail.options.length ? (
             <div className="grid tiles">{detail.options.map((o) => <button key={o} className="product-btn" onClick={() => add(detail, o)}><strong>{o}</strong><span className="small">{money(detail.price_cents)}</span></button>)}</div>
           ) : <button className="btn primary block" onClick={() => add(detail, null)}>{tt('add', lang)} · {money(detail.price_cents)}</button>)}
+          {!data.table.accessOpen && <div className="notice small">{tt('askWaiter', lang)}</div>}
         </Modal>
       )}
 

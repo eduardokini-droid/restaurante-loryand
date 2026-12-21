@@ -225,3 +225,7 @@ table.list th { font-size: .78rem; text-transform: uppercase; letter-spacing: .0
 .offmenu-item { display: flex; gap: .8rem; align-items: flex-start; width: 100%; padding: .75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); text-align: left; cursor: pointer; font: inherit; color: inherit; }
 .offmenu-item img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; flex: none; }
 .offmenu-text { display: flex; flex-direction: column; gap: .2rem; flex: 1; min-width: 0; }
+
+/* Carta del cliente: subcategorías (Cafés, Cervezas…) debajo de las categorías, algo más pequeñas. */
+.subchips { margin-top: .45rem; }
+.subchips .chip { font-size: .9rem; padding: .35rem .8rem; }

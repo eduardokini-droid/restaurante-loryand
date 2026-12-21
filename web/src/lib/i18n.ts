@@ -7,6 +7,8 @@ const T: Record<string, Partial<Record<Lang, string>>> = {
   myOrder: { es: 'Mi pedido', en: 'My order', fr: 'Ma commande', de: 'Meine Bestellung', it: 'Il mio ordine', pt: 'O meu pedido', ru: 'Мой заказ' },
   callWaiter: { es: 'Llamar al camarero', en: 'Call the waiter', fr: 'Appeler le serveur', de: 'Kellner rufen', it: 'Chiama il cameriere', pt: 'Chamar o empregado', ru: 'Позвать официанта' },
   wantPay: { es: 'Quiero pagar', en: 'I want to pay', fr: 'Je veux payer', de: 'Ich möchte zahlen', it: 'Vorrei pagare', pt: 'Quero pagar', ru: 'Хочу оплатить' },
+  all: { es: 'Todo', en: 'All', fr: 'Tout', de: 'Alle', it: 'Tutto', pt: 'Tudo', ru: 'Всё' },
+  askWaiter: { es: 'Para pedirlo, avisa al camarero.', en: 'To order it, please ask the waiter.', fr: 'Pour le commander, demandez au serveur.', de: 'Zum Bestellen bitte den Kellner rufen.', it: 'Per ordinarlo, chiedi al cameriere.', pt: 'Para pedir, chame o empregado.', ru: 'Чтобы заказать, обратитесь к официанту.' },
   offMenu: { es: 'Fuera de carta hoy', en: "Today's specials", fr: 'Hors carte du jour', de: 'Heute außerhalb der Karte', it: 'Fuori menù di oggi', pt: 'Fora da carta hoje', ru: 'Вне меню сегодня' },
   dailyMenu: { es: 'Menú del día', en: 'Set menu of the day', fr: 'Menu du jour', de: 'Tagesmenü', it: 'Menù del giorno', pt: 'Menu do dia', ru: 'Комплексный обед' },
   first: { es: 'Primero', en: 'First course', fr: 'Entrée', de: 'Vorspeise', it: 'Primo', pt: 'Entrada', ru: 'Первое' },
