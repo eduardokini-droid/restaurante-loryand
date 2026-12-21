@@ -9,7 +9,7 @@ import { Waitlist } from '../components/Waitlist';
 import { ErrorText, useAction, useToast } from '../components/ui';
 
 const LAST_SLUG = 'loryand.lastSlug';
-const REQ: Record<string, string> = { pay: 'Quiere pagar', waiter: 'Necesita al camarero', other: 'Otra atención' };
+const REQ: Record<string, string> = { pay: 'Quiere pagar', waiter: 'Necesita al camarero', other: 'Otra atención', code: 'Pide la clave: llévale el ticket de barra' };
 
 export default function Personal() {
   const { me, loading, refresh, logout } = useSession();

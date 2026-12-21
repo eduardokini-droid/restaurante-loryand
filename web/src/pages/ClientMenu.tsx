@@ -93,6 +93,12 @@ export default function ClientMenu() {
     setSent(`Pedido n.º ${r.number} recibido. Ya está en cocina o barra.`);
     loadAccount();
   }));
+  /** Sin clave: se imprime en barra con la clave y el camarero la trae a la mesa. */
+  const requestCode = () => run(async () => {
+    await api(`/api/public/table/${token}/request-code`, { body: {} });
+    setAskCode(null); setCartOpen(false); setError(null);
+    setSent(tt('codeRequested', lang));
+  });
   const call = (kind: string) => withCode(() => run(async () => {
     await api(`/api/public/table/${token}/requests`, { body: { accessCode: code || sessionStorage.getItem(codeKey), kind } }).catch(handleCodeError);
     setSent(kind === 'pay' ? 'Hemos avisado: el camarero te traerá la cuenta.' : 'Hemos avisado al camarero.');
@@ -115,6 +121,7 @@ export default function ClientMenu() {
           <button className={`chip ${view === 'account' ? 'on' : ''}`} onClick={() => withCode(() => { loadAccount(); setView('account'); })}>{tt('myOrder', lang)}</button>
           <button className="chip" onClick={() => call('waiter')}>{tt('callWaiter', lang)}</button>
           <button className="chip" onClick={() => call('pay')}>{tt('wantPay', lang)}</button>
+          {!code && data.table.accessOpen && <button className="chip" disabled={busy} onClick={requestCode}>🔑 {tt('askCode', lang)}</button>}
         </div>
       </header>
       {sent && <div className="notice ok" style={{ margin: '1rem' }}>{sent} <button className="btn small ghost" onClick={() => setSent(null)}>✕</button></div>}
@@ -240,9 +247,10 @@ export default function ClientMenu() {
       {view === 'menu' && <div style={{ paddingBottom: count > 0 ? '4.5rem' : 0 }}><LegalLinks slug={data.slug} /></div>}
 
       {askCode && (
-        <Modal title="Clave de la mesa" onClose={() => setAskCode(null)}>
-          <p>Pide la clave al camarero e introdúcela aquí.</p>
+        <Modal title={`🔑 ${tt('table', lang)} ${data.table.label}`} onClose={() => setAskCode(null)}>
+          <p>{tt('enterCode', lang)}</p>
           <CodeForm token={token} onOk={(c) => { saveCode(c); const fn = askCode; setAskCode(null); setError(null); setTimeout(fn, 0); }} />
+          <button className="btn block mt" disabled={busy} onClick={requestCode}>{tt('noCode', lang)}</button>
         </Modal>
       )}
     </div>

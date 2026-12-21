@@ -233,8 +233,10 @@ export function zReport(est: string, r: any, width = 48): Buffer {
 }
 
 /** Ticket de bienvenida al sentar a un grupo: QR de la carta de la mesa y su clave para pedir desde el móvil. */
-export function welcomeTicket(d: { establishment: string; table: string; url: string; code: string | null }, width = 48, logo?: TicketExtras['logo']): Buffer {
+export function welcomeTicket(d: { establishment: string; table: string; url: string; code: string | null; waiting?: Date }, width = 48, logo?: TicketExtras['logo']): Buffer {
   const t = new Ticket(width).align('center');
+  // Pedido desde el móvil del cliente: aviso para la barra antes del ticket que se lleva a la mesa.
+  if (d.waiting) t.bold(true).size(2).line('CLIENTE ESPERANDO').size(1).line(`Llevar a la mesa ${d.table} · ${hhmm(d.waiting)}`).bold(false).rule('=');
   if (logo) t.raster(logo.width, logo.height, logo.data).line();
   t.bold(true).size(2).wrap(d.establishment, true).size(1).bold(false).line();
   t.line('¡Bienvenidos!').bold(true).size(2).line(`Mesa ${d.table}`).size(1).bold(false).rule();

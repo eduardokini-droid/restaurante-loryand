@@ -462,7 +462,10 @@ export default async function serviceRoutes(app: FastifyInstance) {
     });
     notify(est, ['tables']);
     // Ticket de bienvenida con el QR y la clave: la impresión nunca impide sentar al grupo.
-    if (seated) await autoPrintWelcome(est, tid).catch((e) => req.log.warn({ e }, 'No se pudo imprimir el ticket de bienvenida'));
+    // Si el cliente ya pidió la clave desde su móvil, ese ticket ya está impreso: el aviso queda atendido y no se repite.
+    const codeAsked = seated ? await sql`update service_requests set status = 'attended', attended_at = now() where table_id = ${tid} and kind = 'code' and status = 'open' returning id` : [];
+    if (codeAsked.length) notify(est, ['requests']);
+    if (seated && !codeAsked.length) await autoPrintWelcome(est, tid).catch((e) => req.log.warn({ e }, 'No se pudo imprimir el ticket de bienvenida'));
     return { ok: true };
   });
 

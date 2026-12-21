@@ -7,7 +7,7 @@ import { notify } from '../realtime.js';
 import { checkLimit, recordFailure } from '../ratelimit.js';
 import { createOrder, orderInput } from '../services/orders.js';
 import { accountSummary } from '../services/accounts.js';
-import { printOrder } from '../services/printing.js';
+import { printOrder, printWelcome } from '../services/printing.js';
 import { legalTexts } from '../services/legal.js';
 
 const token = z.object({ token: z.string().min(10).max(64) });
@@ -94,6 +94,23 @@ export default async function publicRoutes(app: FastifyInstance) {
       items: s.items.filter((i) => i.status !== 'cancelled').map((i) => ({ name: i.name, option: i.option, qty: i.qty, unitCents: i.unitCents, status: i.status, orderNumber: i.orderNumber })),
       totalCents: s.totalCents, pendingCents: s.pendingCents,
     };
+  });
+
+  /**
+   * «Pedir la clave de la mesa»: no necesita clave. Imprime en barra el ticket con la clave para que el camarero
+   * lo lleve a la mesa, y avisa en Sala y en el móvil del camarero. Pulsar varias veces no imprime más tickets.
+   */
+  app.post('/api/public/table/:token/request-code', async (req) => {
+    const { token: tk } = parse(token, req.params);
+    const t = await tableByToken(tk);
+    const [recent] = await sql`select 1 from service_requests where table_id = ${t.id} and kind = 'code' and created_at > now() - interval '2 minutes'`;
+    const [r] = recent ? [] : await sql`insert into service_requests (establishment_id, table_id, kind, note) values (${t.establishment_id}, ${t.id}, 'code', '')
+                                        on conflict (table_id, kind) where status = 'open' do nothing returning id`;
+    if (r) {
+      notify(t.establishment_id, ['requests', 'tables']);
+      await printWelcome(t.establishment_id, t.id, { waiting: true }).catch((e) => req.log.warn({ e }, 'No se pudo imprimir la clave de la mesa'));
+    }
+    return { ok: true, alreadyRequested: !r };
   });
 
   app.post('/api/public/table/:token/requests', async (req) => {

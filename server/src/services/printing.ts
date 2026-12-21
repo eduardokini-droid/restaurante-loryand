@@ -122,15 +122,16 @@ export async function printZ(est: string, sessionId: string): Promise<number> {
 }
 
 /** Ticket de bienvenida de una mesa (QR de la carta y clave) en la impresora de tickets. Devuelve cuántos se han encolado. */
-export async function printWelcome(est: string, tableId: string): Promise<number> {
-  const [p] = await printersFor(sql, est, 'ticket');
+export async function printWelcome(est: string, tableId: string, opts: { waiting?: boolean } = {}): Promise<number> {
+  // Cuando lo pide el cliente sale en barra (es el aviso de que hay alguien esperando); si no hay, en la de tickets.
+  const [p] = opts.waiting ? [...await printersFor(sql, est, 'bar'), ...await printersFor(sql, est, 'ticket')] : await printersFor(sql, est, 'ticket');
   if (!p) return 0;
   const [t] = await sql`select t.label, t.qr_token, t.access_code, t.access_open, e.name, e.settings, e.logo_print, e.logo_print_width, e.logo_print_height
                         from tables t join establishments e on e.id = t.establishment_id where t.id = ${tableId} and t.establishment_id = ${est}`;
   if (!t) return 0;
   const logo = t.settings?.ticketLogo !== false && t.logo_print ? { width: t.logo_print_width, height: t.logo_print_height, data: t.logo_print } : null;
-  const payload = welcomeTicket({ establishment: t.name, table: t.label, url: `${config.publicUrl}/carta/${t.qr_token}`, code: t.access_open ? t.access_code : null }, p.width_chars, logo);
-  await enqueue(sql, est, p.id, 'welcome', `Bienvenida · Mesa ${t.label}`, payload);
+  const payload = welcomeTicket({ establishment: t.name, table: t.label, url: `${config.publicUrl}/carta/${t.qr_token}`, code: t.access_open ? t.access_code : null, waiting: opts.waiting ? new Date() : undefined }, p.width_chars, logo);
+  await enqueue(sql, est, p.id, 'welcome', `${opts.waiting ? 'Pide la clave' : 'Bienvenida'} · Mesa ${t.label}`, payload);
   return 1;
 }
 

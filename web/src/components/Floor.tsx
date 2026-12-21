@@ -20,7 +20,7 @@ export function useFloor() {
   return { floor, reload: load, connected };
 }
 
-const REQ_LABEL: Record<string, string> = { pay: 'Quiere pagar', waiter: 'Llama al camarero', other: 'Otra atención' };
+const REQ_LABEL: Record<string, string> = { pay: 'Quiere pagar', waiter: 'Llama al camarero', other: 'Otra atención', code: 'Pide la clave (ticket en barra)' };
 
 export function FloorGrid({ tables, onPick }: { tables: FloorTable[]; onPick: (t: FloorTable) => void }) {
   const zones = [...new Set(tables.map((t) => t.zone))];

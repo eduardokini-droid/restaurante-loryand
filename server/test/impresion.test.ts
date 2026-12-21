@@ -193,4 +193,30 @@ describe('cola de impresión', () => {
     expect(r.json().printed).toBe(1);
     expect(await welcomeJobs()).toHaveLength(2);
   });
+
+  it('el cliente sin clave la pide: sale en barra con aviso, una sola vez, y al sentarlo no se repite', async () => {
+    await addPrinter('Barra', ['bar']);
+    await addPrinter('Caja', ['ticket'], '192.168.1.51');
+    await call(admin, 'PUT', '/api/printing/settings', { kitchen: true, bar: true, ticket: false, drawer: true, welcome: true });
+    const [t] = await sql`select qr_token, access_code from tables where id = ${tableId}`;
+    const ask = () => app.inject({ method: 'POST', url: `/api/public/table/${t.qr_token}/request-code`, payload: {} });
+    const r1 = await ask();
+    expect(r1.statusCode, r1.body).toBe(200);
+    expect(r1.json().alreadyRequested).toBe(false);
+    const jobs = await sql`select j.payload, p.name from print_jobs j join printers p on p.id = j.printer_id where j.establishment_id = ${est} and j.kind = 'welcome'`;
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].name).toBe('Barra');
+    const text = visible(latin(jobs[0].payload));
+    expect(text).toContain('CLIENTE ESPERANDO');
+    expect(text).toContain(t.access_code.split('').join(' '));
+    // Pulsar otra vez no imprime más.
+    expect((await ask()).json().alreadyRequested).toBe(true);
+    expect(await sql`select 1 from print_jobs where kind = 'welcome'`).toHaveLength(1);
+    // El camarero ve el aviso; al sentar al grupo queda atendido y no sale otro ticket.
+    const reqs = (await call(waiter, 'GET', '/api/service/requests')).json();
+    expect(reqs.map((x: any) => x.kind)).toContain('code');
+    await call(waiter, 'POST', `/api/service/tables/${tableId}/state`, { state: 'occupied', guests: 2 });
+    expect(await sql`select 1 from print_jobs where kind = 'welcome'`).toHaveLength(1);
+    expect(await sql`select 1 from service_requests where kind = 'code' and status = 'open'`).toHaveLength(0);
+  });
 });
