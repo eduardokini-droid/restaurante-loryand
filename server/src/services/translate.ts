@@ -36,6 +36,19 @@ async function deepl(texts: string[]): Promise<Record<Lang, string[]>> {
   return out;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** El servicio gratuito corta si se le pide muy deprisa (error 429): se va despacio y se reintenta con espera. */
+async function politeGet(url: string) {
+  let res = await fetchImpl(url);
+  for (const wait of [3000, 8000, 20000]) {
+    if (res.status !== 429) break;
+    if (!mocked) await sleep(wait);
+    res = await fetchImpl(url);
+  }
+  if (!mocked) await sleep(400);
+  return res;
+}
+
 async function mymemory(texts: string[]): Promise<Record<Lang, string[]>> {
   const out = {} as Record<Lang, string[]>;
   const email = process.env.MYMEMORY_EMAIL ? `&de=${encodeURIComponent(process.env.MYMEMORY_EMAIL)}` : '';
@@ -43,7 +56,8 @@ async function mymemory(texts: string[]): Promise<Record<Lang, string[]>> {
     out[lang] = [];
     for (const text of texts) {
       if (!text.trim()) { out[lang].push(''); continue; }
-      const res = await fetchImpl(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 480))}&langpair=es%7C${lang}${email}`);
+      const res = await politeGet(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 480))}&langpair=es%7C${lang}${email}`);
+      if (res.status === 429) throw new Error('el traductor gratuito está recibiendo demasiadas peticiones; inténtalo dentro de un rato o configura DeepL');
       if (!res.ok) throw new Error(`el servicio de traducción respondió ${res.status}`);
       const j = (await res.json()) as { responseStatus: number | string; responseData?: { translatedText?: string } };
       const t = j.responseData?.translatedText ?? '';
