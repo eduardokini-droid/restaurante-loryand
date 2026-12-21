@@ -14,7 +14,7 @@ import { convertToFull, issueDocument } from '../services/documents.js';
 import { setGuests, setPhysicalState } from '../services/tables.js';
 import { closeUnpaid, inviteItems, voidDocument } from '../services/voids.js';
 import { endShift, startShift } from '../services/timesheet.js';
-import { autoOpenDrawer, autoPrintTicket, printFire, printOrder } from '../services/printing.js';
+import { autoOpenDrawer, autoPrintTicket, autoPrintWelcome, printFire, printOrder, printWelcome } from '../services/printing.js';
 
 const id = z.object({ id: z.string().uuid() });
 const who = (a: Actor) => ({ waiterId: a.kind === 'waiter' ? a.id : null, userId: a.kind === 'user' ? a.id : null });
@@ -446,9 +446,11 @@ export default async function serviceRoutes(app: FastifyInstance) {
     const { id: tid } = parse(id, req.params);
     const { state, guests } = parse(z.object({ state: z.enum(['free', 'occupied', 'paid_occupied', 'dirty']), guests: z.number().int().min(1).max(200).optional() }), req.body);
     await checkTableAccess(a, est, tid);
+    let seated = false;
     await sql.begin(async (tx) => {
       const [t] = await tx`select physical_state from tables where id = ${tid} and establishment_id = ${est} for update`;
       if (!t) throw notFound('Mesa');
+      seated = state === 'occupied' && (t.physical_state === 'free' || t.physical_state === 'dirty');
       if (state === 'free' || state === 'dirty') {
         const [open] = await tx`
           select a.id from accounts a where a.table_id = ${tid} and a.status = 'open'
@@ -459,7 +461,20 @@ export default async function serviceRoutes(app: FastifyInstance) {
       await audit(tx, est, actorLabel(a), 'table.state', { tableId: tid, from: t.physical_state, to: state, guests });
     });
     notify(est, ['tables']);
+    // Ticket de bienvenida con el QR y la clave: la impresión nunca impide sentar al grupo.
+    if (seated) await autoPrintWelcome(est, tid).catch((e) => req.log.warn({ e }, 'No se pudo imprimir el ticket de bienvenida'));
     return { ok: true };
+  });
+
+  /** Imprimir a mano el ticket de bienvenida (QR de la carta y clave) de una mesa. */
+  app.post('/api/service/tables/:id/print-welcome', async (req) => {
+    const a = requireService(req);
+    const est = establishmentOf(req);
+    const { id: tid } = parse(id, req.params);
+    await checkTableAccess(a, est, tid);
+    const printed = await printWelcome(est, tid);
+    if (!printed) throw conflict('no_printer', 'No hay ninguna impresora de tickets configurada');
+    return { printed };
   });
 
   /** Cambiar los comensales de una mesa ocupada (llega alguien más, se va alguien). */

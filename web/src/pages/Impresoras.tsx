@@ -84,6 +84,7 @@ export default function Impresoras() {
         <label className="check"><input type="checkbox" checked={d.autoPrint.kitchen} onChange={(e) => setAuto('kitchen', e.target.checked)} /> Imprimir las comandas de cocina al enviarlas</label>
         <label className="check"><input type="checkbox" checked={d.autoPrint.bar} onChange={(e) => setAuto('bar', e.target.checked)} /> Imprimir las comandas de barra al enviarlas</label>
         <label className="check"><input type="checkbox" checked={d.autoPrint.ticket} onChange={(e) => setAuto('ticket', e.target.checked)} /> Imprimir el ticket al cobrar</label>
+        <label className="check"><input type="checkbox" checked={!!d.autoPrint.welcome} onChange={(e) => setAuto('welcome', e.target.checked)} /> Imprimir el ticket de bienvenida al sentar un grupo (QR de la carta y clave de la mesa)</label>
         <p className="small muted">Los pases en espera se imprimen al pulsar «Marchar». Siempre puedes imprimir a mano desde la cuenta o la pantalla de cocina.</p>
       </div>
 

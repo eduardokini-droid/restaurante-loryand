@@ -17,6 +17,8 @@ export async function setPhysicalState(tx: Tx, tableId: string, state: PhysicalS
   const occupiedNow = state === 'occupied' || state === 'paid_occupied';
   const wasOccupied = t.physical_state === 'occupied' || t.physical_state === 'paid_occupied';
   if (occupiedNow && !wasOccupied) {
+    // Grupo nuevo: la carta vuelve a admitir pedidos (un cierre de acceso era para el grupo anterior).
+    await tx`update tables set access_open = true where id = ${tableId}`;
     await tx`insert into table_occupancy (table_id, seats, started_at) values (${tableId}, ${t.seats}, now())
              on conflict (table_id) where ended_at is null do nothing`;
   }

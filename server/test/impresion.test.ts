@@ -168,4 +168,29 @@ describe('cola de impresión', () => {
       printer.close();
     }
   });
+
+  it('ticket de bienvenida: al sentar un grupo (si está activado) y a mano, con el QR de la carta y la clave', async () => {
+    await addPrinter('Caja', ['ticket']);
+    const welcomeJobs = () => sql`select payload from print_jobs where establishment_id = ${est} and kind = 'welcome'`;
+    // Desactivado por defecto: sentar no imprime nada.
+    expect((await call(waiter, 'POST', `/api/service/tables/${tableId}/state`, { state: 'occupied', guests: 2 })).statusCode).toBe(200);
+    expect(await welcomeJobs()).toHaveLength(0);
+    await call(waiter, 'POST', `/api/service/tables/${tableId}/state`, { state: 'dirty' });
+    await call(waiter, 'POST', `/api/service/tables/${tableId}/state`, { state: 'free' });
+    // Se activa y una mesa con el acceso cerrado vuelve a abrirse para el grupo nuevo.
+    expect((await call(admin, 'PUT', '/api/printing/settings', { kitchen: true, bar: true, ticket: false, drawer: true, welcome: true })).statusCode).toBe(200);
+    await call(waiter, 'POST', `/api/service/tables/${tableId}/access`, { action: 'close' });
+    await call(waiter, 'POST', `/api/service/tables/${tableId}/state`, { state: 'occupied', guests: 3 });
+    const [t] = await sql`select qr_token, access_code, access_open from tables where id = ${tableId}`;
+    expect(t.access_open).toBe(true);
+    const jobs = await welcomeJobs();
+    expect(jobs).toHaveLength(1);
+    const text = visible(latin(jobs[0].payload));
+    expect(text).toContain('Mesa 4');
+    expect(text).toContain(t.access_code.split('').join(' '));
+    // A mano, desde la mesa.
+    const r = await call(waiter, 'POST', `/api/service/tables/${tableId}/print-welcome`, {});
+    expect(r.json().printed).toBe(1);
+    expect(await welcomeJobs()).toHaveLength(2);
+  });
 });

@@ -231,3 +231,21 @@ export function zReport(est: string, r: any, width = 48): Buffer {
   if (r.notes) t.rule().wrap(`Notas: ${r.notes}`);
   return t.rule().cut().build();
 }
+
+/** Ticket de bienvenida al sentar a un grupo: QR de la carta de la mesa y su clave para pedir desde el móvil. */
+export function welcomeTicket(d: { establishment: string; table: string; url: string; code: string | null }, width = 48, logo?: TicketExtras['logo']): Buffer {
+  const t = new Ticket(width).align('center');
+  if (logo) t.raster(logo.width, logo.height, logo.data).line();
+  t.bold(true).size(2).wrap(d.establishment, true).size(1).bold(false).line();
+  t.line('¡Bienvenidos!').bold(true).size(2).line(`Mesa ${d.table}`).size(1).bold(false).rule();
+  t.wrap('Escanee el código para ver la carta, pedir desde su móvil, llamar al camarero o pedir la cuenta.');
+  t.qr(d.url).line();
+  if (d.code) {
+    t.line('Clave de la mesa').bold(true).size(2).line(d.code.split('').join(' ')).size(1).bold(false);
+    t.wrap('La pedirá el móvil al enviar su primer pedido.');
+  } else {
+    t.wrap('Para pedir, avise al camarero.');
+  }
+  t.rule().line('Scan to see the menu · Escanee para ver la carta');
+  return t.cut().build();
+}

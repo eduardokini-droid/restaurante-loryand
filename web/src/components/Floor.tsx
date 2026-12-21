@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { PHYSICAL_LABEL, ZONE_LABEL, money, minutesSince } from '../lib/format';
 import { useLive } from '../lib/realtime';
-import { ErrorText, useAction } from './ui';
+import { ErrorText, useAction, useToast } from './ui';
 
 export interface FloorTable {
   id: string; label: string; zone: string; seats: number; guests?: number | null; physical_state: string; access_open: boolean;
@@ -65,6 +65,8 @@ export function TableControls({ table, onChanged }: { table: FloorTable; onChang
     setAsking(null); onChanged();
   });
   const occupied = table.physical_state === 'occupied' || table.physical_state === 'paid_occupied';
+  const toast = useToast();
+  const printWelcome = () => run(async () => { await api(`/api/service/tables/${table.id}/print-welcome`, { body: {} }); toast(`Imprimiendo la clave y el QR de la mesa ${table.label}`); });
   const access = (action: string) => run(async () => setCode(await api(`/api/service/tables/${table.id}/access`, { body: { action } })));
   const attend = () => run(async () => {
     const reqs = await api<{ id: string; table_id: string }[]>('/api/service/requests');
@@ -98,6 +100,7 @@ export function TableControls({ table, onChanged }: { table: FloorTable; onChang
         <span className="small">Clave de la carta: {code ? <strong style={{ letterSpacing: '.2em' }}>{code.access_open ? code.access_code : 'cerrada'}</strong> : '••••'}</span>
         <span className="row" style={{ gap: '.35rem' }}>
           <button className="btn small" disabled={busy} onClick={() => access('view')}>Ver clave</button>
+          <button className="btn small" disabled={busy} onClick={printWelcome}>Imprimir clave</button>
           <button className="btn small" disabled={busy} onClick={() => access('regenerate')}>Cambiar</button>
           {(code?.access_open ?? table.access_open)
             ? <button className="btn small danger" disabled={busy} onClick={() => access('close')}>Cerrar acceso</button>

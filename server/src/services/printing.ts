@@ -1,10 +1,10 @@
 import { sql, type Tx } from '../db.js';
-import { documentTicket, drawerKick, kitchenTicket, zReport, type TicketExtras } from './escpos.js';
+import { documentTicket, drawerKick, kitchenTicket, welcomeTicket, zReport, type TicketExtras } from './escpos.js';
 import { config } from '../config.js';
 
 type Q = typeof sql | Tx;
-export interface AutoPrint { kitchen: boolean; bar: boolean; ticket: boolean; drawer: boolean }
-export const DEFAULT_AUTOPRINT: AutoPrint = { kitchen: true, bar: true, ticket: false, drawer: true };
+export interface AutoPrint { kitchen: boolean; bar: boolean; ticket: boolean; drawer: boolean; welcome: boolean }
+export const DEFAULT_AUTOPRINT: AutoPrint = { kitchen: true, bar: true, ticket: false, drawer: true, welcome: false };
 
 async function autoPrintOf(q: Q, est: string): Promise<AutoPrint> {
   const [e] = await q`select settings from establishments where id = ${est}`;
@@ -119,4 +119,23 @@ export async function printZ(est: string, sessionId: string): Promise<number> {
   if (!s || !p) return 0;
   await enqueue(sql, est, p.id, 'closing', `Cierre Z ${s.report.number}`, zReport(s.name, s.report, p.width_chars));
   return 1;
+}
+
+/** Ticket de bienvenida de una mesa (QR de la carta y clave) en la impresora de tickets. Devuelve cuántos se han encolado. */
+export async function printWelcome(est: string, tableId: string): Promise<number> {
+  const [p] = await printersFor(sql, est, 'ticket');
+  if (!p) return 0;
+  const [t] = await sql`select t.label, t.qr_token, t.access_code, t.access_open, e.name, e.settings, e.logo_print, e.logo_print_width, e.logo_print_height
+                        from tables t join establishments e on e.id = t.establishment_id where t.id = ${tableId} and t.establishment_id = ${est}`;
+  if (!t) return 0;
+  const logo = t.settings?.ticketLogo !== false && t.logo_print ? { width: t.logo_print_width, height: t.logo_print_height, data: t.logo_print } : null;
+  const payload = welcomeTicket({ establishment: t.name, table: t.label, url: `${config.publicUrl}/carta/${t.qr_token}`, code: t.access_open ? t.access_code : null }, p.width_chars, logo);
+  await enqueue(sql, est, p.id, 'welcome', `Bienvenida · Mesa ${t.label}`, payload);
+  return 1;
+}
+
+/** Al sentar a un grupo, si el local lo tiene activado. */
+export async function autoPrintWelcome(est: string, tableId: string) {
+  const auto = await autoPrintOf(sql, est);
+  if (auto.welcome) await printWelcome(est, tableId);
 }
