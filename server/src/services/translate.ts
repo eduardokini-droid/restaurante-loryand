@@ -100,10 +100,13 @@ export function translateLater(fn: () => Promise<unknown>, log: (e: unknown) => 
 }
 
 const running = new Set<string>();
+/** Último fallo de «Traducir lo que falta» de cada local, para enseñarlo en la carta en vez de fallar en silencio. */
+const lastError = new Map<string, string>();
 /** Traduce en segundo plano todo lo que falte de la carta de un local (productos y categorías). */
 export function translateMissing(establishmentId: string, log: (e: unknown) => void): boolean {
   if (running.has(establishmentId)) return false;
   running.add(establishmentId);
+  lastError.delete(establishmentId);
   translateLater(async () => {
     try {
       const prods = await sql`select id from products where establishment_id = ${establishmentId} and not archived
@@ -112,6 +115,9 @@ export function translateMissing(establishmentId: string, log: (e: unknown) => v
       const cats = await sql`select id from categories where establishment_id = ${establishmentId}
                              and (translations is null or translations = '{}'::jsonb or not (translations ?& ${[...LANGS]}))`;
       for (const c of cats) await autoTranslateCategory(establishmentId, c.id);
+    } catch (e) {
+      lastError.set(establishmentId, (e as Error).message || 'error desconocido');
+      throw e;
     } finally { running.delete(establishmentId); }
   }, (e) => { running.delete(establishmentId); log(e); });
   return true;
@@ -123,5 +129,5 @@ export async function missingTranslations(establishmentId: string) {
        and (translations is null or translations = '{}'::jsonb or not (translations ?& ${[...LANGS]}))) as products,
     (select count(*)::int from categories where establishment_id = ${establishmentId}
        and (translations is null or translations = '{}'::jsonb or not (translations ?& ${[...LANGS]}))) as categories`;
-  return { products: r.products as number, categories: r.categories as number, running: running.has(establishmentId) };
+  return { products: r.products as number, categories: r.categories as number, running: running.has(establishmentId), error: lastError.get(establishmentId) ?? null };
 }

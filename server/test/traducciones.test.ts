@@ -103,5 +103,16 @@ describe('traducción automática de la carta', () => {
     const r = await call('POST', `/api/admin/products/${p.id}/translate`);
     expect(r.statusCode).toBe(502);
     expect(r.json().message).toContain('límite diario');
+    // «Traducir lo que falta» también avisa en la carta en vez de quedarse callado.
+    expect((await call('POST', '/api/admin/translate-missing')).json().started).toBe(true);
+    await waitFor(async () => !!(await call('GET', '/api/admin/translation-status')).json().missing.error);
+    const st = (await call('GET', '/api/admin/translation-status')).json().missing;
+    expect(st.error).toContain('límite diario');
+    expect(st.running).toBe(false);
+    // Al volver a intentarlo con el servicio disponible, el aviso desaparece.
+    failing = false;
+    await call('POST', '/api/admin/translate-missing');
+    await waitFor(async () => (await call('GET', '/api/admin/translation-status')).json().missing.products === 0);
+    expect((await call('GET', '/api/admin/translation-status')).json().missing.error).toBeNull();
   });
 });

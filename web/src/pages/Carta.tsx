@@ -27,7 +27,7 @@ export default function Carta() {
   }, []);
   useEffect(load, [load]);
   // Estado de la traducción: cuánto falta y si se está traduciendo en este momento.
-  const [trStatus, setTrStatus] = useState<{ provider: string; missing: { products: number; categories: number; running: boolean } } | null>(null);
+  const [trStatus, setTrStatus] = useState<{ provider: string; missing: { products: number; categories: number; running: boolean; error?: string | null } } | null>(null);
   const loadTr = useCallback(() => { api<any>('/api/admin/translation-status').then(setTrStatus).catch(() => {}); }, []);
   useEffect(loadTr, [loadTr, products.length]);
   useEffect(() => {
@@ -54,6 +54,12 @@ export default function Carta() {
           <span>{trStatus.missing.running ? 'Traduciendo la carta a 6 idiomas… puedes seguir trabajando.'
             : `Faltan por traducir ${trStatus.missing.products} producto${trStatus.missing.products === 1 ? '' : 's'}${trStatus.missing.categories ? ` y ${trStatus.missing.categories} categoría${trStatus.missing.categories === 1 ? '' : 's'}` : ''}.`}</span>
           {!trStatus.missing.running && <button className="btn small primary" onClick={translateAll}>Traducir lo que falta</button>}
+        </div>
+      )}
+      {trStatus?.missing.error && !trStatus.missing.running && (
+        <div className="notice" style={{ borderColor: 'var(--danger)' }}>
+          <strong style={{ color: 'var(--danger)' }}>No se ha podido traducir:</strong> {trStatus.missing.error}.
+          {trStatus.provider !== 'deepl' && <> Ahora se usa el traductor gratuito, que tiene un límite diario muy pequeño. Para traducir sin límites, configura DeepL en Render.</>}
         </div>
       )}
       {importing && <ImportMenu onClose={() => setImporting(false)} onDone={() => { load(); loadTr(); }} />}
