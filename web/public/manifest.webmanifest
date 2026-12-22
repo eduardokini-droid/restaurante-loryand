@@ -1,8 +1,31 @@
 {
-  "name": "Restaurante Loryand",
-  "short_name": "Loryand",
+  "id": "/personal",
+  "name": "Loryand Camareros",
+  "short_name": "Camareros",
+  "description": "Comandas, mesas y fichaje del personal",
   "start_url": "/personal",
+  "scope": "/personal",
   "display": "standalone",
   "background_color": "#f6f1e9",
-  "theme_color": "#44573d"
+  "theme_color": "#44573d",
+  "lang": "es",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }
